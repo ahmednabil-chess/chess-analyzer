@@ -74,6 +74,8 @@ header.hd p{margin:3px 0 0;font-size:12.5px;color:var(--dim)}
 .sq .co{position:absolute;font-size:9px;font-weight:700;opacity:.6;line-height:1;z-index:3;color:#3b2a1c}
 .sq .co.f{right:3px;bottom:2px}
 .sq .co.r{left:3px;top:2px}
+.sq .qmark{position:absolute;top:2px;right:2px;z-index:4;font-size:11px;font-weight:800;line-height:1;
+  color:#0b0e12;border-radius:5px;padding:2px 3px;letter-spacing:-.5px;box-shadow:0 1px 3px rgba(0,0,0,.45)}
 
 /* ---------- eval bar ---------- */
 .evalrow{display:flex;align-items:center;gap:8px;width:var(--bw);margin:10px auto 0}
@@ -141,6 +143,9 @@ footer{width:var(--bw);margin:14px auto 0;font-size:10.5px;color:#6b7482;text-al
 .accrow{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;padding:2px 0}
 .accval{font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;color:#eaf0f7}
 .accnote{font-size:10.5px;color:#6b7482;margin-top:4px}
+.modes{display:flex;gap:5px;width:var(--bw);margin:9px auto 0;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:3px;direction:rtl}
+.modes button{flex:1;font:inherit;font-size:12.5px;font-weight:600;color:var(--dim);background:transparent;border:0;border-radius:8px;padding:7px 4px;cursor:pointer;min-height:32px}
+.modes button.on{background:#3a4a66;color:#fff}
 .prog{width:var(--bw);margin:6px auto 0;font-size:11px;color:var(--dim);text-align:center}
 .controls .wide{grid-column:1 / -1}
 .modal{position:fixed;inset:0;background:rgba(6,8,11,.88);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
@@ -226,6 +231,11 @@ button.ccgame:active{background:#2b323c}
     <button id="last" class="nav" type="button" aria-label="آخر المباراة">&#9197;</button>
   </div>
 
+  <div id="modes" class="modes">
+    <button type="button" data-mode="fast" class="on">تحليل سريع</button>
+    <button type="button" data-mode="accurate">تحليل دقيق</button>
+  </div>
+
   <div id="strip" class="strip hidden"></div>
   <div id="prog" class="prog hidden"></div>
 
@@ -246,6 +256,7 @@ button.ccgame:active{background:#2b323c}
 
   <footer>
     محرك ستوكفيش شغال جوه الصفحة. قطع الشطرنج: <span dir="ltr">Cburnett (CC BY-SA)</span><br>
+    التقييمات (بريليانت / جريت / أفضل نقلة / ممتازة / جيدة / عدم دقة / غلطة / غلطة كبيرة) على أساس فرق احتمال الفوز اللي بيحسبه ستوكفيش لكل موقف. تحليل سريع: بحث قصير لكل نقلة وتدقيق أطول للنقلات القريبة من الحدود. تحليل دقيق: بحث أطول لكل نقلة وتدقيق أعمق للنقلات المشكوك فيها (بياخد دقايق في المباراة). بريليانت مش بتتطلع غير لما تكون النقلة أحسن نقلة عند المحرك والتضحية حقيقية (الخصم ياخد المادة وتفضل متأخر مادتين على الأقل)، والغلطة الكبيرة محتاجة المحرك يبقى واثق. مش أرقام chess.com بالظبط.<br>
     دوس على القطعة وبعدين على المربع اللي عايز تروحه.
   </footer>
 </div>
@@ -3686,6 +3697,7 @@ exports.xoroshiro128 = xoroshiro128;
 //# sourceMappingURL=chess.js.map
 
 window.Chess=module.exports.Chess;})();
+
 /* ============ core: board, engine, navigation ============ */
 'use strict';
 
@@ -3733,6 +3745,11 @@ function squares() {
 
 function render() {
   var last = S.ply > 0 ? S.moves[S.ply - 1] : null;
+  var qm = null;
+  if (last && S.labels && S.labels[S.ply - 1] && typeof LABELS !== 'undefined') {
+    var Lq = S.labels[S.ply - 1], dq = LABELS[Lq.key];
+    if (dq && dq.glyph) qm = { sq: last.to, glyph: dq.glyph, color: dq.color };
+  }
   var targets = {};
   for (var i = 0; i < legalMoves.length; i++) targets[legalMoves[i].to] = legalMoves[i];
 
@@ -3747,6 +3764,7 @@ function render() {
     var piece = cur.get(sq), inner = '';
     if (piece) inner += '<svg class="pc" viewBox="0 0 45 45" aria-hidden="true"><use href="#' + piece.color + piece.type.toUpperCase() + '"></use></svg>';
     if (targets[sq]) inner += piece ? '<span class="capring"></span>' : '<span class="dot"></span>';
+    if (qm && qm.sq === sq) inner += '<span class="qmark" style="background:' + qm.color + '">' + qm.glyph + '</span>';
     if (cell.row === 7) inner += '<span class="co f">' + cell.file + '</span>';
     if (cell.col === 0) inner += '<span class="co r">' + cell.rank + '</span>';
     html += '<div class="' + cls + '" data-sq="' + sq + '">' + inner + '</div>';
@@ -3905,6 +3923,7 @@ function finishSearch(bm) {
     best: (info && info.uci) || bm,
     second: a.buf[2] ? a.buf[2].score : null,
     depth: info ? info.depth : 0,
+    ms: (a.task && a.task.time) || 0,
     live: a.live
   };
   res.lines = [a.buf[1], a.buf[2], a.buf[3]].filter(function (x) { return !!x; });
@@ -3914,8 +3933,11 @@ function finishSearch(bm) {
   pump();
 }
 
-function requestAnalysis(fen, time, multipv, cb, live) {
-  enqueue({ fen: fen, time: time, multipv: multipv, cb: cb, live: live });
+function requestAnalysis(fen, time, multipv, cb, live, priority) {
+  var task = { fen: fen, time: time, multipv: multipv, cb: cb, live: live };
+  if (priority) queue.unshift(task);
+  else queue.push(task);
+  pump();
 }
 
 /* ---------------- navigation ---------------- */
@@ -3961,7 +3983,7 @@ function showCurrent() {
     bestSub.textContent = 'التحليل بالمحرك في ملف الأوفلاين بس. هنا تقدر تتنقل في المباراة نقلة بنقلة.';
     depthEl.textContent = 'المحرك مش شغال هنا';
   }
-  else requestAnalysis(fen, MOVETIME, 2, function (res) { if (cur.fen() === res.fen) applyBest(res); }, true);
+  else requestAnalysis(fen, MOVETIME, 2, function (res) { if (cur.fen() === res.fen) applyBest(res); }, true, true);
 }
 
 function applyBest(res) {
@@ -4127,14 +4149,14 @@ bootEngine();
 /* ============ review layer: PGN import, move labels, accuracy ============ */
 
 var LABELS = {
-  brilliant:  { ar: 'بريليانت',   color: '#26c2a3', mark: '!!' },
-  great:      { ar: 'جريت',       color: '#749bbf', mark: '!' },
-  best:       { ar: 'أفضل نقلة',  color: '#81b64c', mark: '' },
-  excellent:  { ar: 'ممتازة',     color: '#a3c45a', mark: '' },
-  good:       { ar: 'جيدة',       color: '#95bb4a', mark: '' },
-  inaccuracy: { ar: 'عدم دقة',    color: '#f7c631', mark: '' },
-  mistake:    { ar: 'غلطة',       color: '#ffa459', mark: '' },
-  blunder:    { ar: 'غلطة كبيرة', color: '#fa412d', mark: '' }
+  brilliant:  { ar: 'بريليانت',   color: '#26c2a3', mark: '!!', glyph: '!!' },
+  great:      { ar: 'جريت',       color: '#749bbf', mark: '!',  glyph: '!' },
+  best:       { ar: 'أفضل نقلة',  color: '#81b64c', mark: '',   glyph: '\u2713' },
+  excellent:  { ar: 'ممتازة',     color: '#a3c45a', mark: '',   glyph: '' },
+  good:       { ar: 'جيدة',       color: '#95bb4a', mark: '',   glyph: '' },
+  inaccuracy: { ar: 'عدم دقة',    color: '#f7c631', mark: '',   glyph: '?!' },
+  mistake:    { ar: 'غلطة',       color: '#ffa459', mark: '',   glyph: '?' },
+  blunder:    { ar: 'غلطة كبيرة', color: '#fa412d', mark: '',   glyph: '??' }
 };
 
 var review = { running: false, i: 0 };
@@ -4177,6 +4199,38 @@ function engineMissingNote() {
   if (sub) sub.textContent = 'افتح مبارياتك واتنقل فيها نقلة بنقلة. التحليل بالمحرك في ملف الأوفلاين.';
 }
 
+/* two review modes: quick pass for a fast look, deeper pass when accuracy matters */
+var MODES = {
+  fast: { first: 420, deep: 1600, cap: 16, name: 'سريع' },
+  accurate: { first: 1200, deep: 4000, cap: 24, name: 'دقيق' }
+};
+var reviewMode = 'fast';
+function rmode() { return MODES[reviewMode] || MODES.fast; }
+var REVIEW_BAND = 4;
+
+var modesWrap = $('modes');
+if (modesWrap) {
+  modesWrap.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!b) return;
+    var m = b.getAttribute('data-mode');
+    if (m) setReviewMode(m);
+  });
+}
+
+function setReviewMode(m) {
+  if (!MODES[m]) return;
+  reviewMode = m;
+  var wrap = $('modes');
+  if (wrap) {
+    var btns = wrap.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].className = (btns[i].getAttribute('data-mode') === m) ? 'on' : '';
+    }
+  }
+  if (S.moves.length) startReview();
+}
+
 function startReview() {
   if (!engineOk) {
     review.wait = (review.wait || 0) + 1;
@@ -4189,6 +4243,10 @@ function startReview() {
   review.wait = 0;
   review.running = true;
   review.i = 0;
+  review.queue = [];
+  review.phase = 1;
+  review.deepDone = 0;
+  review.deepTotal = 0;
   progEl.classList.remove('hidden');
   updateProg();
   setTimeout(stepReview, 0);
@@ -4197,12 +4255,27 @@ function startReview() {
 function stopReview() { review.running = false; progEl.classList.add('hidden'); }
 
 function updateProg() {
-  progEl.textContent = review.running ? 'بقيّم النقلات ' + Math.min(review.i, S.positions.length) + '/' + S.positions.length : '';
+  if (!review.running) { progEl.textContent = ''; return; }
+  var tag = reviewMode === 'accurate' ? 'تحليل دقيق · ' : '';
+  if (review.phase === 2) progEl.textContent = tag + 'بدقّق النقلات المشكوك فيها ' + (review.deepDone || 0) + '/' + (review.deepTotal || 0);
+  else progEl.textContent = tag + 'بقيّم النقلات ' + Math.min(review.i, S.positions.length) + '/' + S.positions.length;
 }
 
 function stepReview() {
   if (!review.running) return;
+  if (review.queue && review.queue.length) {
+    var qf = review.queue.shift();
+    requestAnalysis(qf, rmode().deep, 2, function () {
+      review.deepDone = (review.deepDone || 0) + 1;
+      recomputeLabels();
+      updateProg();
+      setTimeout(stepReview, 0);
+    }, false);
+    return;
+  }
   if (review.i >= S.positions.length) {
+    if (review.phase === 1) buildDeepQueue();
+    if (review.queue && review.queue.length) { review.phase = 2; updateProg(); setTimeout(stepReview, 0); return; }
     review.running = false;
     updateProg();
     progEl.classList.add('hidden');
@@ -4210,13 +4283,63 @@ function stepReview() {
     return;
   }
   var fen = S.positions[review.i];
-  if (S.cache[fen]) { review.i++; updateProg(); setTimeout(stepReview, 0); return; }
+  var c = S.cache[fen];
+  if (c && c.ms >= rmode().first) { review.i++; updateProg(); setTimeout(stepReview, 0); return; }
   updateProg();
-  requestAnalysis(fen, REVIEWTIME, 2, function () {
+  requestAnalysis(fen, rmode().first, 2, function () {
     review.i++;
     updateProg();
     setTimeout(stepReview, 0);
   }, false);
+}
+
+/* second pass: re-check, with a longer search, the moves whose rating sits on a
+   boundary or that we are calling a sacrifice (!) or a mistake/blunder, so a
+   shallow-search artefact never decides a label. Biggest drops first. */
+function buildDeepQueue() {
+  var want = {}, order = [];
+  for (var i = 1; i <= S.moves.length; i++) {
+    var L = computeLabel(i);
+    if (!L || !labelNeedsDeep(L)) continue;
+    var pair = [S.positions[i - 1], S.positions[i]];
+    for (var k = 0; k < 2; k++) {
+      var f = pair[k];
+      if (!f || want[f]) continue;
+      if (S.cache[f] && S.cache[f].ms >= rmode().deep) continue;
+      want[f] = true;
+      order.push({ fen: f, w: L.drop });
+    }
+  }
+  order.sort(function (a, b) { return b.w - a.w; });
+  review.queue = order.slice(0, rmode().cap).map(function (o) { return o.fen; });
+  review.deepTotal = review.queue.length;
+  review.deepDone = 0;
+}
+
+function labelNeedsDeep(L) {
+  if (L.key === 'brilliant' || L.key === 'great') return true;
+  if (L.key === 'inaccuracy' || L.key === 'mistake' || L.key === 'blunder') return true;
+  var th = [5, 10, 20, 30];
+  for (var i = 0; i < th.length; i++) if (Math.abs(L.drop - th[i]) < REVIEW_BAND) return true;
+  return false;
+}
+
+/* a recapture (taking back on the square the opponent just captured on) is never
+   a "great" move: it is the expected continuation, not a find. */
+function isRecapture(ply) {
+  var m = S.moves[ply - 1], prev = S.moves[ply - 2];
+  return !!(m && prev && m.captured && prev.to === m.to);
+}
+
+/* "great": the played move is the engine's top move and every alternative gives
+   up at least 20 win-probability points, in a position that is not already won. */
+function isGreatMove(ply) {
+  var cB = S.cache[S.positions[ply - 1]];
+  if (!cB || !cB.score || !cB.second) return false;
+  var m = S.moves[ply - 1];
+  if (!m || m.piece === 'k') return false;
+  if (isRecapture(ply)) return false;
+  return (winPct(cB.score) - winPct(cB.second)) >= 20;
 }
 
 /* ---------- classification ---------- */
@@ -4235,23 +4358,36 @@ function cpValue(sc) {
   return sc.cp;
 }
 
-function sacrificeAt(ply) {
-  var m = S.moves[ply - 1];
-  if (!m || m.piece === 'k') return false;
-  var g = new Chess(S.positions[ply]);
-  var sq = m.to, piece = g.get(sq);
-  if (!piece || VAL[piece.type] < 3) return false;
-  var opp = piece.color === 'w' ? 'b' : 'w';
-  var att = g.attackers(sq, opp) || [];
-  var def = g.attackers(sq, piece.color) || [];
-  if (!att.length) return false;
-  var cheapest = 99;
-  for (var i = 0; i < att.length; i++) {
-    var p = g.get(att[i]);
-    if (p) cheapest = Math.min(cheapest, VAL[p.type] || 99);
+function materialOf(fen, color) {
+  var g = new Chess(fen), b = g.board(), sum = 0;
+  for (var r = 0; r < 8; r++) {
+    for (var f = 0; f < 8; f++) {
+      var p = b[r][f];
+      if (!p || p.type === 'k') continue;
+      sum += (p.color === color ? 1 : -1) * (VAL[p.type] || 0);
+    }
   }
-  if (def.length && cheapest >= VAL[piece.type]) return false;
-  return true;
+  return sum;
+}
+
+/* A real sacrifice needs the opponent's own best reply to actually take material
+   and leave the mover down at least two pawns. An attacked piece that the engine
+   does not want to capture is not a sacrifice. */
+function isRealSacrifice(ply) {
+  var m = S.moves[ply - 1];
+  if (!m || m.piece === 'k' || (VAL[m.piece] || 0) < 3) return false;
+  var fenAfter = S.positions[ply];
+  var g = new Chess(fenAfter);
+  if (g.isCheckmate()) return false;
+  var c = S.cache[fenAfter];
+  if (!c || !c.best) return false;
+  var reply = moveFromUci(fenAfter, c.best);
+  if (!reply || !reply.captured) return false;
+  var mover = m.color;
+  var before = materialOf(S.positions[ply - 1], mover);
+  try { g.move({ from: reply.from, to: reply.to, promotion: reply.promotion }); } catch (e) { return false; }
+  var after = materialOf(g.fen(), mover);
+  return (before - after) >= 2;
 }
 
 function computeLabel(ply) {
@@ -4270,21 +4406,26 @@ function computeLabel(ply) {
 
   var key;
   var mates = new Chess(fenAfter).isCheckmate();
+  var depthOK = ((cB.depth || 0) >= 14) && ((S.cache[fenAfter] && S.cache[fenAfter].depth) || 0) >= 14;
   if (isBest) {
     if (mates) key = 'best';
-    else if (sacrificeAt(ply) && wAfter >= 45) key = 'brilliant';
-    else if (cB.second && (wBefore - winPct(cB.second)) >= 15) key = 'great';
+    else if (isRealSacrifice(ply) && wAfter >= 45 && depthOK) key = 'brilliant';
+    else if (isGreatMove(ply) && depthOK && wBefore <= 92) key = 'great';
     else key = 'best';
   } else if (drop < 5) key = 'excellent';
   else if (drop < 10) key = 'good';
   else if (drop < 20) key = 'inaccuracy';
   else if (drop < 30) key = 'mistake';
   else key = 'blunder';
+  /* when the engine's opinion is not clear, prefer the milder label */
+  if (key === 'mistake' && (drop < 32 || !depthOK)) key = 'inaccuracy';
+  if (key === 'blunder' && (drop < 32 || !depthOK)) key = 'mistake';
+  if ((key === 'mistake' || key === 'blunder') && !depthOK) key = 'inaccuracy';
 
   var cpB = cpValue(scB), cpA = cpValue(scA);
   var cpLoss = Math.max(0, (cpB === null || cpA === null) ? 0 : cpB + cpA);
 
-  return { key: key, drop: drop, cpLoss: cpLoss, best: cB.best, san: m.san, ply: ply };
+  return { key: key, drop: drop, cpLoss: cpLoss, best: cB.best, isBest: isBest, san: m.san, ply: ply };
 }
 
 function recomputeLabels() {
@@ -4508,6 +4649,7 @@ ccListEl.addEventListener('click', function (e) {
 }
 
 bootApp();
+
 </script>
 <script>
 if ('serviceWorker' in navigator) {
