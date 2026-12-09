@@ -29,7 +29,7 @@ var boardEl = $('board'), turnEl = $('turn'), depthEl = $('depth'),
     bestMain = $('bestMain'), bestSub = $('bestSub'), bestLabel = $('bestLabel'),
     bestListEl = $('bestList'), chipEl = $('chip'), barFill = $('barFill'),
     promoEl = $('promo'), statusEl = $('status'), undoBtn = $('undo'),
-    badgeEl = $('badge'), badgeDelta = $('badgeDelta'), badgeRow = $('badgeRow'),
+    badgeEl = $('badge'), badgeDelta = $('badgeDelta'), badgeRow = $('badgeRow'), mvCommentEl = $('mvComment'),
     stripEl = $('strip'), plyInfoEl = $('plyinfo'), accEl = $('acc'),
     accWEl = $('accW'), accBEl = $('accB'), accNoteEl = $('accNote'), progEl = $('prog');
 
@@ -647,8 +647,8 @@ setTimeout(function () { if (typeof idbPreload === 'function') idbPreload(); }, 
 /* ============ review layer: PGN import, move labels, accuracy ============ */
 
 var LABELS = {
-  brilliant:  { ar: 'بريليانت',   color: '#26c2a3', mark: '!!', glyph: '!!' },
-  great:      { ar: 'جريت',       color: '#749bbf', mark: '!',  glyph: '!' },
+  brilliant:  { ar: 'عبقرية',   color: '#26c2a3', mark: '!!', glyph: '!!' },
+  great:      { ar: 'عظيمة',       color: '#749bbf', mark: '!',  glyph: '!' },
   best:       { ar: 'أفضل نقلة',  color: '#81b64c', mark: '',   glyph: '\u2713' },
   excellent:  { ar: 'ممتازة',     color: '#a3c45a', mark: '',   glyph: '\u2713' },
   good:       { ar: 'جيدة',       color: '#95bb4a', mark: '',   glyph: '\u2713' },
@@ -1084,9 +1084,111 @@ function renderCounts() {
 
 /* ---------- chrome ---------- */
 
+
+/* ---------- short Arabic comment for the move on screen ---------- */
+function sanOf(fen, uci) {
+  if (!uci || uci.length < 4) return null;
+  try {
+    var g = new Chess(fen);
+    var mv = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci.charAt(4) : undefined });
+    return mv ? mv.san : null;
+  } catch (e) { return null; }
+}
+
+function moveKinds(ply) {
+  var m = S.moves[ply - 1] || {};
+  var san = String(m.san || '');
+  var k = {
+    capture: san.indexOf('x') >= 0,
+    check: san.indexOf('+') >= 0,
+    mate: san.indexOf('#') >= 0,
+    castle: san.indexOf('O-O') === 0,
+    promo: san.indexOf('=') >= 0,
+    queen: /^Q/.test(san),
+    develop: false
+  };
+  if (/^[NBRQK]/.test(san) && !k.capture && ply <= 14) {
+    var back = (ply % 2 === 1) ? '1' : '8';
+    if (String(m.from || '').charAt(1) === back) k.develop = true;
+  }
+  return k;
+}
+
+function kindWords(k) {
+  if (k.mate) return '\u0643\u0634 \u0645\u0627\u062a';
+  if (k.check) return '\u0643\u0634';
+  if (k.castle) return '\u062a\u062d\u0635\u064a\u0646 \u0627\u0644\u0645\u0644\u0643';
+  if (k.promo) return '\u062a\u0631\u0642\u064a\u0629 \u0628\u064a\u062f\u0642';
+  if (k.capture) return k.queen ? '\u0623\u062e\u062f \u0627\u0644\u0648\u0632\u064a\u0631' : '\u0623\u062e\u062f \u0642\u0637\u0639\u0629';
+  if (k.develop) return '\u062a\u0637\u0648\u064a\u0631 \u0642\u0637\u0639\u0629';
+  return '';
+}
+
+function pick(list, ply) { return list[ply % list.length]; }
+
+function moveComment(ply) {
+  var L = S.labels[ply - 1];
+  if (!L) return '';
+  var k = moveKinds(ply);
+  var words = kindWords(k);
+  var bestSan = L.best ? sanOf(S.positions[ply - 1], L.best) : null;
+  var pts = L.cpLoss ? (L.cpLoss / 100) : 0;
+  var ptsTxt = pts >= 0.5 ? '\u062e\u0633\u0627\u0631\u0629 \u0646\u062d\u0648 ' + pts.toFixed(1) + ' \u0646\u0642\u0637\u0629' : '';
+
+  if (L.key === 'book') {
+    return pick([
+      '\u0646\u0642\u0644\u0629 \u0645\u0639\u0631\u0648\u0641\u0629 \u0645\u0646 \u0627\u0644\u0627\u0641\u062a\u062a\u0627\u062d\u060c \u0645\u0634 \u062f\u0627\u062e\u0644\u0629 \u0641\u064a \u062d\u0633\u0627\u0628 \u0627\u0644\u062f\u0642\u0629.',
+      '\u0645\u0646 \u0643\u062a\u0627\u0628 \u0627\u0644\u0627\u0641\u062a\u062a\u0627\u062d\u060c \u0627\u0644\u0645\u0648\u0636\u0639 \u062f\u0647 \u0645\u0639\u0631\u0648\u0641 \u0648\u0645\u0634 \u0645\u062d\u0633\u0648\u0628\u0629.',
+      '\u0627\u0641\u062a\u062a\u0627\u062d \u0645\u0639\u0631\u0648\u0641\u060c \u0645\u0627\u0641\u064a\u0634 \u062a\u0642\u064a\u064a\u0645 \u0644\u0644\u0646\u0642\u0644\u0629 \u062f\u064a.'
+    ], ply);
+  }
+
+  if (L.key === 'brilliant') {
+    return pick([
+      '\u062a\u0636\u062d\u064a\u0629 \u0645\u062f\u0631\u0648\u0633\u0629: \u0627\u0644\u0645\u062d\u0631\u0643 \u0628\u064a\u0634\u0648\u0641\u0647\u0627 \u0623\u0641\u0636\u0644 \u0646\u0642\u0644\u0629 \u0648\u0627\u0644\u0645\u0648\u0642\u0641 \u0644\u0633\u0647 \u0641\u064a \u0635\u0627\u0644\u062d\u0643.',
+      '\u0623\u0641\u0636\u0644 \u0646\u0642\u0644\u0629 \u0648\u0641\u064a\u0647\u0627 \u062a\u0636\u062d\u064a\u0629\u060c \u0648\u0627\u0644\u062a\u0642\u064a\u064a\u0645 \u0645\u0627\u0632\u0627\u0644 \u0645\u0639\u0627\u0643.'
+    ], ply);
+  }
+
+  if (L.key === 'great') {
+    return (words ? words + '\u060c \u0648' : '') +
+      pick([
+        '\u0646\u0642\u0644\u0629 \u0642\u0648\u064a\u0629 \u0623\u062d\u0633\u0646 \u0645\u0646 \u0627\u0644\u0628\u062f\u0627\u0626\u0644 \u0627\u0644\u0648\u0627\u0636\u062d\u0629.',
+        '\u0627\u062e\u062a\u064a\u0627\u0631 \u0635\u0639\u0628 \u0648\u0627\u0644\u0645\u062d\u0631\u0643 \u0645\u0648\u0627\u0641\u0642 \u0639\u0644\u064a\u0647.'
+      ], ply);
+  }
+
+  if (L.key === 'best' || L.isBest) {
+    if (k.mate) return '\u0643\u0634 \u0645\u0627\u062a \u2014 \u0646\u0647\u0627\u064a\u0629 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629.';
+    return (words ? words + '\u060c \u0648' : '') + pick([
+      '\u062f\u064a \u0623\u0641\u0636\u0644 \u0646\u0642\u0644\u0629 \u0641\u064a \u0627\u0644\u0645\u0648\u0636\u0639.',
+      '\u0627\u0644\u0645\u062d\u0631\u0643 \u0643\u0627\u0646 \u0647\u064a\u0627\u062e\u062f \u0646\u0641\u0633 \u0627\u0644\u0646\u0642\u0644\u0629.',
+      '\u0623\u0641\u0636\u0644 \u0627\u062e\u062a\u064a\u0627\u0631 \u0647\u0646\u0627\u060c \u0645\u0641\u064a\u0634 \u0623\u062d\u0633\u0646 \u0645\u0646\u0647\u0627.'
+    ], ply);
+  }
+
+  if (L.key === 'excellent' || L.key === 'good') {
+    var tail = (bestSan && !L.isBest) ? '\u060c \u0628\u0633 \u0627\u0644\u0645\u062d\u0631\u0643 \u0643\u0627\u0646 \u0628\u064a\u0641\u0636\u0644 ' + bestSan : '';
+    return (words ? words + '\u060c ' : '') + pick([
+      '\u0646\u0642\u0644\u0629 \u0633\u0644\u064a\u0645\u0629',
+      '\u0643\u0648\u064a\u0633\u0629 \u0648\u0645\u0641\u064a\u0634 \u062e\u0633\u0627\u0631\u0629 \u062a\u0642\u0631\u064a\u0628\u064b\u0627',
+      '\u0645\u0642\u0628\u0648\u0644\u0629\u060c \u0627\u0644\u0645\u0648\u0642\u0641 \u0645\u0627\u062a\u063a\u064a\u0631\u0634 \u0643\u062a\u064a\u0631'
+    ], ply) + tail + '.';
+  }
+
+  var badLead = L.key === 'inaccuracy' ? '\u0646\u0642\u0644\u0629 \u0645\u0634 \u062f\u0642\u064a\u0642\u0629'
+    : L.key === 'mistake' ? '\u063a\u0644\u0637\u0629'
+      : '\u063a\u0644\u0637\u0629 \u0643\u0628\u064a\u0631\u0629';
+  var opener = words ? words + '\u060c \u0628\u0633 ' + badLead : badLead;
+  var fix = bestSan ? '\u060c \u0648\u0627\u0644\u0623\u0641\u0636\u0644 \u0643\u0627\u0646 ' + bestSan : '';
+  var extra = ptsTxt ? ' (' + ptsTxt + ')' : '';
+  if (L.key === 'blunder' && !bestSan) fix = '\u060c \u0648\u0627\u0644\u0645\u0648\u0642\u0641 \u0627\u062a\u0644\u062e\u0628\u0637 \u0628\u0639\u062f\u0647\u0627';
+  return opener + fix + extra + '.';
+}
+
 function renderBadge() {
   var L = S.ply > 0 ? S.labels[S.ply - 1] : null;
-  if (!L) { badgeRow.classList.add('hidden'); return; }
+  if (!L) { badgeRow.classList.add('hidden'); if (mvCommentEl) mvCommentEl.classList.add('hidden'); return; }
   var d = LABELS[L.key];
   badgeRow.classList.remove('hidden');
   badgeEl.textContent = d.ar + (d.mark ? ' ' + d.mark : '');
@@ -1094,6 +1196,12 @@ function renderBadge() {
   var loss = (L.cpLoss / 100);
   badgeDelta.textContent = loss > 0.05 ? 'خسر ' + loss.toFixed(1) : 'من غير خسارة';
   badgeDelta.style.color = d.color;
+  if (mvCommentEl) {
+    var cmt = '';
+    try { cmt = moveComment(S.ply); } catch (e) { cmt = ''; }
+    mvCommentEl.textContent = cmt;
+    if (cmt) mvCommentEl.classList.remove('hidden'); else mvCommentEl.classList.add('hidden');
+  }
 }
 
 function renderStrip() {
