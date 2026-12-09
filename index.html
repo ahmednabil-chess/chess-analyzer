@@ -150,6 +150,7 @@ footer{width:var(--bw);margin:14px auto 0;font-size:10.5px;color:#6b7482;text-al
 .crow .side{font-size:11px;color:var(--dim);min-width:38px;text-align:center;direction:rtl}
 .cchip{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#dfe6ef;background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:2px 5px;min-height:22px;direction:ltr}
 .cdot{width:14px;height:14px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:8.5px;font-weight:800;color:#fff;line-height:1}
+.fullnote{grid-column:1 / -1;font-size:11px;line-height:1.5;color:var(--dim);margin:-2px 2px 4px}
 .prog{width:var(--bw);margin:6px auto 0;font-size:11px;color:var(--dim);text-align:center}
 .controls .wide{grid-column:1 / -1}
 .modal{position:fixed;inset:0;background:rgba(6,8,11,.88);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
@@ -256,6 +257,8 @@ button.ccgame:active{background:#2b323c}
     <button id="reset" class="ctl" type="button">من الأول</button>
     <button id="flip" class="ctl" type="button">اقلب البورد</button>
     <button id="deep" class="ctl primary" type="button">تحليل أعمق</button>
+    <button id="fullBtn" class="ctl wide" type="button">نزّل المحرك الكامل (99 ميجا)</button>
+    <div class="fullnote">المحرك الكامل بيتنزّل مرة واحدة (حوالي 99 ميجا من بياناتك) ويفضل محفوظ على الموبايل، وبعدها التحليل الدقيق يبقى أقوى ويشتغل من غير نت.</div>
     <button id="importBtn" class="ctl wide" type="button">استورد مباراة PGN</button>
     <button id="ccBtn" class="ctl wide" type="button">مبارياتي على chess.com</button>
   </div>
@@ -3838,11 +3841,28 @@ function moveFromUci(fen, uci) {
 
 /* ---------------- engine ---------------- */
 
+var engineFull = false, fullWasmBytes = null;
+var FULL_WASM_URL = 'engine/sf-full.wasm', FULL_GLUE_URL = 'engine/sf-full.js', FULL_CACHE = 'chess-sf-full-v1';
+
 function bootEngine() {
   try {
     var glue = document.getElementById('sf-glue').textContent;
     var b64 = document.getElementById('sf-wasm').textContent.replace(/\s+/g, '');
     var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+    bootEngineWith(glue, bytes, false);
+  } catch (err) {
+    engineOk = false;
+    engineDead = true;
+    if (typeof engineMissingNote === 'function') engineMissingNote();
+  }
+}
+
+function bootEngineWith(glue, bytes, full) {
+  try {
+    engineFull = !!full;
+    if (engine) { try { engine.terminate(); } catch (e) { } }
+    engineOk = false;
+    engineDead = false;
     var pre = 'var __mod=null,__buf=[],__ready=false,__BYTES=null;'
       + 'self.fetch=function(){return Promise.resolve(new Response(__BYTES||new Uint8Array(0),{headers:{"Content-Type":"application/wasm"}}));};'
       + 'self.addEventListener("message",function(ev){var d=ev.data;'
@@ -3861,14 +3881,94 @@ function bootEngine() {
     }).catch(function () {
       engineOk = false;
       engineDead = true;
-      engineDead = true;
-    if (typeof engineMissingNote === 'function') engineMissingNote();
+      if (typeof engineMissingNote === 'function') engineMissingNote();
     });
   } catch (err) {
     engineOk = false;
     engineDead = true;
     if (typeof engineMissingNote === 'function') engineMissingNote();
   }
+}
+
+function setFullBtn(txt) {
+  var b = $('fullBtn');
+  if (b) b.textContent = txt;
+}
+
+function loadFullEngine(onProgress) {
+  var glueTxt = null;
+  return fetch(FULL_GLUE_URL).then(function (r) { return r.text(); }).then(function (t) {
+    glueTxt = t;
+    return (window.caches ? caches.open(FULL_CACHE) : Promise.resolve(null));
+  }).then(function (cache) {
+    if (fullWasmBytes) return fullWasmBytes;
+    return (cache ? cache.match(FULL_WASM_URL) : Promise.resolve(null)).then(function (hit) {
+      if (hit) return hit.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+      return fetch(FULL_WASM_URL).then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        var total = parseInt(resp.headers.get('content-length') || '0', 10);
+        if (!resp.body || !resp.body.getReader) {
+          return resp.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+        }
+        var reader = resp.body.getReader(), chunks = [], got = 0;
+        function step() {
+          return reader.read().then(function (r) {
+            if (r.done) {
+              var all = new Uint8Array(got), off = 0;
+              for (var i = 0; i < chunks.length; i++) { all.set(chunks[i], off); off += chunks[i].length; }
+              if (cache) { try { cache.put(FULL_WASM_URL, new Response(all, { headers: { 'Content-Type': 'application/wasm' } })); } catch (e) { } }
+              return all;
+            }
+            chunks.push(r.value);
+            got += r.value.length;
+            if (onProgress) onProgress(got, total);
+            return step();
+          });
+        }
+        return step();
+      });
+    });
+  }).then(function (bytes) {
+    fullWasmBytes = bytes;
+    bootEngineWith(glueTxt, bytes, true);
+    return true;
+  });
+}
+
+var fullBtnEl = $('fullBtn');
+if (fullBtnEl) fullBtnEl.addEventListener('click', enableFullEngine);
+
+function enableFullEngine() {
+  var btn = $('fullBtn');
+  if (!btn || btn.getAttribute('data-busy') === '1') return;
+  btn.setAttribute('data-busy', '1');
+  setFullBtn('بنزّل المحرك الكامل… 0%');
+  loadFullEngine(function (got, total) {
+    var pct = total ? Math.round(got * 100 / total) : 0;
+    setFullBtn(total ? 'بنزّل المحرك الكامل… ' + pct + '%' : 'بنزّل المحرك الكامل… ' + Math.round(got / 1048576) + ' ميجا');
+  }).then(function () {
+    btn.removeAttribute('data-busy');
+    setFullBtn('المحرك الكامل شغال ✓');
+    btn.classList.add('primary');
+    review.wait = 0;
+    if (S.moves.length) startReview();
+  }).catch(function (err) {
+    btn.removeAttribute('data-busy');
+    setFullBtn('نزّل المحرك الكامل (99 ميجا) — التنزيل فشل، جرّب تاني');
+    engineFull = false;
+    bootEngine();
+  });
+}
+
+function tryCachedFullEngine() {
+  if (!window.caches) return;
+  caches.open(FULL_CACHE).then(function (c) { return c.match(FULL_WASM_URL); }).then(function (hit) {
+    if (!hit) return;
+    loadFullEngine(null).then(function () {
+      setFullBtn('المحرك الكامل شغال ✓');
+      if (S.moves.length && !review.running) startReview();
+    }).catch(function () { });
+  }).catch(function () { });
 }
 
 function handleLine(line) {
@@ -4151,6 +4251,7 @@ $('loadPgn').addEventListener('click', function () {
 
 goTo(0);
 bootEngine();
+setTimeout(function () { if (typeof tryCachedFullEngine === 'function') tryCachedFullEngine(); }, 1200);
 
 /* ============ review layer: PGN import, move labels, accuracy ============ */
 
