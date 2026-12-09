@@ -74,8 +74,7 @@ header.hd p{margin:3px 0 0;font-size:12.5px;color:var(--dim)}
 .sq .co{position:absolute;font-size:9px;font-weight:700;opacity:.6;line-height:1;z-index:3;color:#3b2a1c}
 .sq .co.f{right:3px;bottom:2px}
 .sq .co.r{left:3px;top:2px}
-.sq .qmark{position:absolute;top:2px;right:2px;z-index:4;font-size:11px;font-weight:800;line-height:1;
-  color:#0b0e12;border-radius:5px;padding:2px 3px;letter-spacing:-.5px;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.sq .qmark{position:absolute;top:1px;right:1px;min-width:17px;height:17px;padding:0 2px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;line-height:1;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.35);box-shadow:0 1px 2px rgba(0,0,0,.45);z-index:6;pointer-events:none;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-.5px}
 
 /* ---------- eval bar ---------- */
 .evalrow{display:flex;align-items:center;gap:8px;width:var(--bw);margin:10px auto 0}
@@ -4152,9 +4151,9 @@ var LABELS = {
   brilliant:  { ar: 'بريليانت',   color: '#26c2a3', mark: '!!', glyph: '!!' },
   great:      { ar: 'جريت',       color: '#749bbf', mark: '!',  glyph: '!' },
   best:       { ar: 'أفضل نقلة',  color: '#81b64c', mark: '',   glyph: '\u2713' },
-  excellent:  { ar: 'ممتازة',     color: '#a3c45a', mark: '',   glyph: '' },
-  good:       { ar: 'جيدة',       color: '#95bb4a', mark: '',   glyph: '' },
-  inaccuracy: { ar: 'عدم دقة',    color: '#f7c631', mark: '',   glyph: '?!' },
+  excellent:  { ar: 'ممتازة',     color: '#a3c45a', mark: '',   glyph: '\u2713' },
+  good:       { ar: 'جيدة',       color: '#95bb4a', mark: '',   glyph: '\u2713' },
+  inaccuracy: { ar: 'عدم دقة',    color: '#f7c631', mark: '',   glyph: '?' },
   mistake:    { ar: 'غلطة',       color: '#ffa459', mark: '',   glyph: '?' },
   blunder:    { ar: 'غلطة كبيرة', color: '#fa412d', mark: '',   glyph: '??' }
 };
@@ -4377,16 +4376,27 @@ function isRealSacrifice(ply) {
   var m = S.moves[ply - 1];
   if (!m || m.piece === 'k' || (VAL[m.piece] || 0) < 3) return false;
   var fenAfter = S.positions[ply];
-  var g = new Chess(fenAfter);
-  if (g.isCheckmate()) return false;
+  var g0 = new Chess(fenAfter);
+  if (g0.isCheckmate()) return false;
   var c = S.cache[fenAfter];
   if (!c || !c.best) return false;
   var reply = moveFromUci(fenAfter, c.best);
   if (!reply || !reply.captured) return false;
   var mover = m.color;
   var before = materialOf(S.positions[ply - 1], mover);
+  var g = new Chess(fenAfter);
   try { g.move({ from: reply.from, to: reply.to, promotion: reply.promotion }); } catch (e) { return false; }
-  var after = materialOf(g.fen(), mover);
+  var fen2 = g.fen();
+  var c2 = S.cache[fen2];
+  var back = (c2 && c2.best) ? moveFromUci(fen2, c2.best) : null;
+  if (!(back && back.captured)) {
+    var gg = new Chess(fen2);
+    if ((gg.attackers(reply.to, mover) || []).length) return false;
+  } else {
+    var g2 = new Chess(fen2);
+    try { g2.move({ from: back.from, to: back.to, promotion: back.promotion }); fen2 = g2.fen(); } catch (e) { }
+  }
+  var after = materialOf(fen2, mover);
   return (before - after) >= 2;
 }
 
