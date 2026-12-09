@@ -296,6 +296,7 @@ button.ccgame:active{background:#2b323c}
 
   <div id="counts" class="counts hidden"></div>
   <div id="moments" class="moments hidden"></div>
+  <div id="clockBox" class="retrybox hidden"></div>
 
   <div class="controls">
     <button id="undo" class="ctl" type="button">رجّع نقلة</button>
@@ -3771,7 +3772,8 @@ var S = {
   labels: [],     /* per ply: label object */
   cache: {},      /* fen -> { score, best, second, depth } */
   orientation: 'w',
-  mySide: null    /* 'w' or 'b' when we know which side the player had */
+  mySide: null,   /* 'w' or 'b' when we know which side the player had */
+  clocks: null    /* seconds left after each ply, only when the game data carries them */
 };
 
 var cur = new Chess();
@@ -4438,6 +4440,7 @@ function refreshChrome() {
   if (typeof renderBadge === 'function') renderBadge();
   if (typeof renderAccuracy === 'function') renderAccuracy();
   if (typeof renderMoments === 'function') renderMoments();
+  if (typeof renderClock === 'function') renderClock();
   plyInfoEl.textContent = S.ply === 0 ? 'البداية' : 'نقلة ' + Math.ceil(S.ply / 2) + ' من ' + Math.ceil(S.moves.length / 2);
 }
 
@@ -4525,6 +4528,7 @@ function loadPgnText(txt, orient) {
     date: hd.Date || '', event: hd.Event || '', url: ''
   };
   S.labels = [];
+  S.clocks = clocksFromPgn(txt);
   S.orientation = orient === 'b' ? 'b' : 'w';
   S.mySide = (orient === 'b' || orient === 'w') ? orient : null;
   goTo(0);
@@ -5279,6 +5283,101 @@ function renderMoments() {
   el.classList.remove('hidden');
 }
 
+/* ---------- the clock: only from clock times the game data actually carries ---------- */
+function clocksFromPgn(txt) {
+  var s = String(txt || ''), out = [], ply = 0, i = 0, n = s.length, got = 0;
+  while (i < n) {
+    var c = s.charAt(i);
+    if (c === '{') {
+      var j = s.indexOf('}', i);
+      if (j < 0) break;
+      var m = /%clk\s+(\d+):(\d+)(?::([\d.]+))?/.exec(s.slice(i, j + 1));
+      if (m && ply > 0) {
+        out[ply - 1] = parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + (m[3] ? parseFloat(m[3]) : 0);
+        got++;
+      }
+      i = j + 1;
+      continue;
+    }
+    if (c === '[') { var k = s.indexOf(']', i); i = k < 0 ? n : k + 1; continue; }
+    if (c === ';') { var nl = s.indexOf('\n', i); i = nl < 0 ? n : nl + 1; continue; }
+    if (/\s/.test(c)) { i++; continue; }
+    var e = i;
+    while (e < n && !/[\s{\[;]/.test(s.charAt(e))) e++;
+    var tok = s.slice(i, e);
+    i = e;
+    if (/^\d+\.*$/.test(tok)) continue;
+    if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) continue;
+    if (/^\$/.test(tok)) continue;
+    ply++;
+  }
+  if (!got || !ply) return null;
+  /* a clock on only some of the moves is not a timeline, so it is not used at all */
+  for (var q = 0; q < ply; q++) { if (out[q] == null) return null; }
+  return out;
+}
+
+function fmtClock(sec) {
+  if (sec == null || isNaN(sec)) return '—';
+  var t = Math.max(0, Math.round(sec));
+  var m = Math.floor(t / 60), s = t % 60;
+  return m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+function clockBase() {
+  var tc = String((S.meta && S.meta.timeControl) || '');
+  var m = /^(\d+)(?:\+\d+)?$/.exec(tc);
+  if (m) return parseInt(m[1], 10);
+  var m2 = /^(\d+)\/(\d+)$/.exec(tc);
+  if (m2) return parseInt(m2[2], 10) * 86400;
+  return null;
+}
+
+function renderClock() {
+  var el = $('clockBox');
+  if (!el) return;
+  if (!S.moves || !S.moves.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  if (!S.clocks) {
+    el.classList.remove('hidden');
+    el.innerHTML = '<div class="rbhead">الساعة</div>'
+      + '<div class="rbline">المباراة دي مش فيها أوقات محفوظة، فمفيش حاجة أعرضها عن الساعة.</div>';
+    return;
+  }
+  var h = '<div class="rbhead">الساعة</div>';
+  if (S.ply > 0) {
+    var side = (S.ply % 2 === 1) ? 'الأبيض' : 'الأسود';
+    h += '<div class="rbline">بعد ' + ccEsc(Math.ceil(S.ply / 2) + '. ' + S.moves[S.ply - 1].san) + ': ' + side + ' ' + fmtClock(S.clocks[S.ply - 1]) + '</div>';
+  }
+  var me = S.mySide;
+  if (me) {
+    var base = clockBase(), spent = [], i, prev;
+    for (i = 1; i <= S.moves.length; i++) {
+      if ((i % 2 === 1) !== (me === 'w')) continue;
+      /* the same player's previous clock is three plies back; the first move of each side starts from the base */
+      prev = (i <= 2) ? base : S.clocks[i - 3];
+      if (prev == null) continue;
+      var used = prev - S.clocks[i - 1];
+      if (used >= 0 && used < 3600) spent.push({ ply: i, used: used, left: S.clocks[i - 1], san: S.moves[i - 1].san });
+    }
+    if (spent.length) {
+      var sum = 0, slow = spent[0];
+      for (i = 0; i < spent.length; i++) { sum += spent[i].used; if (spent[i].used > slow.used) slow = spent[i]; }
+      h += '<div class="rbline">متوسط وقتك للنقلة: ' + fmtClock(sum / spent.length)
+        + ' · أطول تفكير: ' + fmtClock(slow.used) + ' في ' + ccEsc(Math.ceil(slow.ply / 2) + '. ' + slow.san) + '</div>';
+      var bad = [], low = 0;
+      for (i = 0; i < spent.length; i++) {
+        var L = S.labels[spent[i].ply - 1];
+        if (L && (L.key === 'blunder' || L.key === 'mistake')) bad.push(fmtClock(spent[i].left) + ' على ' + Math.ceil(spent[i].ply / 2) + '. ' + spent[i].san);
+        if (spent[i].left < 10) low++;
+      }
+      if (bad.length) h += '<div class="rbline">وقتك كان فاضل لما غلطت: ' + ccEsc(bad.slice(0, 3).join(' · ')) + '</div>';
+      if (low) h += '<div class="rbline">لعبت ' + low + ' نقلة وانت فاضل عندك أقل من 10 ثواني.</div>';
+    }
+  }
+  el.innerHTML = h;
+  el.classList.remove('hidden');
+}
+
 /* ---------- saved reviews: every analysed game stays on the phone ---------- */
 var GDB = 'chess-games', GSTORE = 'games', TSTORE = 'trainer', gdbPromise = null;
 
@@ -5324,6 +5423,7 @@ function reviewRecord() {
   return {
     id: hashStr(String(S.pgnText || '') + '|' + (meta.url || '')),
     mySide: S.mySide || null,
+    clocks: S.clocks || null,
     pgn: S.pgnText || '',
     san: S.moves.map(function (m) { return m.san; }),
     meta: meta,
@@ -5394,6 +5494,7 @@ function openSaved(id, fresh) {
       var err = loadPgnText(r.pgn);
       if (err) { if ($('revMsg')) $('revMsg').textContent = err; return; }
       S.mySide = r.mySide || null;
+      S.clocks = r.clocks || null;
       if (S.meta && r.meta) {
         S.meta.url = r.meta.url || '';
         S.meta.timeClass = r.meta.timeClass || '';
