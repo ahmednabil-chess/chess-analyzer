@@ -149,6 +149,13 @@ footer{width:var(--bw);margin:14px auto 0;font-size:10.5px;color:#6b7482;text-al
 .mom:active{background:#1e252b}
 .momtitle{font-size:12.5px;font-weight:700;color:#e9c46a}
 .momline{font-size:11.5px;color:#9aa6ae}
+.momretry{font-size:11px;color:#7fb3ff;font-weight:700}
+.retrybox{margin-top:10px;background:#12212e;border:1px solid #24425c;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.retrybox.hidden{display:none}
+.rbhead{font-size:12.5px;font-weight:700;color:#8ec5ff}
+.rbline{font-size:12px;color:#c8d3db;line-height:1.55}
+.rbline.strong{color:#eef4f8;font-weight:700}
+.panel.masked #bestMain,.panel.masked #bestSub,.panel.masked #badgeRow,.panel.masked #mvComment,.panel.masked #bestList,.panel.masked #chip{visibility:hidden}
 .revmain{font-size:13.5px;font-weight:700}
 .revsub{font-size:11.5px;color:#9aa6ae}
 .acc{width:var(--bw);margin:9px auto 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 12px}
@@ -271,6 +278,7 @@ button.ccgame:active{background:#2b323c}
 
   <div id="counts" class="counts hidden"></div>
   <div id="moments" class="moments hidden"></div>
+  <div id="retryBox" class="retrybox hidden"></div>
 
   <div class="controls">
     <button id="undo" class="ctl" type="button">رجّع نقلة</button>
@@ -4035,6 +4043,8 @@ function wireSheet() {
   if (mo && !mo.__wired) {
     mo.__wired = 1;
     mo.addEventListener('click', function (e) {
+      var r = e.target && e.target.closest ? e.target.closest('.momretry') : null;
+      if (r) { startRetry(parseInt(r.getAttribute('data-retry'), 10)); return; }
       var b = e.target && e.target.closest ? e.target.closest('.mom') : null;
       if (!b) return;
       goTo(parseInt(b.getAttribute('data-ply'), 10));
@@ -4261,6 +4271,7 @@ function playMove(from, to, promotion) {
   bestListEl.innerHTML = '';
   bestMain.textContent = '…';
   render(); updateStatus(); refreshChrome(); showCurrent();
+  if (typeof retryUserMoved === 'function') retryUserMoved();
 }
 
 function onSquare(sq) {
@@ -4845,6 +4856,104 @@ function renderCounts() {
 
 
 
+
+/* ---------- retry a critical moment: hide the answer, he plays, engine answers ---------- */
+var retry = { on: false, ply: 0, before: null, best: null, san: null, backup: null, played: null };
+
+function panelEl() { return document.querySelector('.panel'); }
+
+function startRetry(ply) {
+  if (!S.moves.length || ply < 1 || ply > S.moves.length) return;
+  var cB = S.cache[S.positions[ply - 1]];
+  if (!cB || !cB.score || !cB.best) { var el0 = $('retryBox'); if (el0) { el0.classList.remove('hidden'); el0.innerHTML = '<div class="rbline">مفيش تحليل كفاية للنقلة دي عشان نجربها.</div>'; } return; }
+  retry = {
+    on: true, ply: ply, before: winPct(cB.score), best: cB.best, san: S.moves[ply - 1].san,
+    backup: { moves: S.moves.slice(), positions: S.positions.slice(), labels: S.labels.slice(), ply: S.ply },
+    played: null
+  };
+  goTo(ply - 1);
+  var p = panelEl(); if (p) p.classList.add('masked');
+  renderRetryBox();
+}
+
+function renderRetryBox() {
+  var el = $('retryBox');
+  if (!el) return;
+  if (!retry.on) {
+    el.classList.add('hidden');
+    el.innerHTML = '';
+    var p = panelEl(); if (p) p.classList.remove('masked');
+    return;
+  }
+  el.classList.remove('hidden');
+  el.innerHTML = '<div class="rbhead">جرّبها تاني</div>'
+    + '<div class="rbline">الموقف قبل ' + ccEsc(Math.ceil(retry.ply / 2) + '. ' + retry.san) + ' — والرد مخفي.</div>'
+    + '<div class="rbline">العب نقلتك على اللوحة من الموضع ده.</div>'
+    + '<div class="rbline">اللي لعبته: ' + ccEsc(retry.played || '…') + '</div>'
+    + '<button type="button" class="ctl" id="retryBack">رجّع المباراة زي ما كانت</button>';
+  var b = $('retryBack');
+  if (b) b.onclick = endRetry;
+}
+
+function endRetry() {
+  if (!retry.on) return;
+  var b = retry.backup;
+  retry.on = false; retry.played = null;
+  var p = panelEl(); if (p) p.classList.remove('masked');
+  renderRetryBox();
+  if (b) {
+    S.moves = b.moves; S.positions = b.positions; S.labels = b.labels;
+    goTo(b.ply);
+    recomputeLabels();
+  }
+}
+
+function retryUserMoved() {
+  if (!retry.on || retry.played) return;
+  if (S.ply < retry.ply) return;
+  var fenAfter = S.positions[S.ply];
+  var playedMove = S.moves[S.ply - 1];
+  retry.played = playedMove ? playedMove.san : '';
+  renderRetryBox();
+  var tries = 0;
+  var iv = setInterval(function () {
+    var c = S.cache[fenAfter];
+    tries++;
+    if ((c && c.best) || tries > 30) {
+      clearInterval(iv);
+      var after = (c && c.score) ? (100 - winPct(c.score)) : null;
+      if (c && c.best) {
+        var mv = null;
+        try {
+          var g = new Chess(fenAfter);
+          mv = g.move({ from: c.best.slice(0, 2), to: c.best.slice(2, 4), promotion: c.best.length > 4 ? c.best.charAt(4) : undefined });
+        } catch (e) { mv = null; }
+        if (mv) playMove(mv.from, mv.to, mv.promotion);
+      }
+      retryVerdict(after);
+    }
+  }, 400);
+}
+
+function retryVerdict(after) {
+  var el = $('retryBox');
+  if (!el || !retry.on) return;
+  var before = retry.before;
+  var bestSan = null;
+  try { bestSan = sanOf(retry.backup.positions[retry.ply - 1], retry.best); } catch (e) { bestSan = null; }
+  var line;
+  if (after == null) line = 'مش عارف أقيّم النقلة دي دلوقتي، جرّب تاني بعد شوية.';
+  else if (after >= before - 2) line = 'نقلتك دي أحسن من اللي لعبتها في المباراة.';
+  else line = 'نقلتك دي خسّرت حوالي ' + Math.round(before - after) + ' نقطة من فرصتك، واللي كان أحسن: ' + (bestSan || '—') + '.';
+  el.innerHTML = '<div class="rbhead">جرّبها تاني</div>'
+    + '<div class="rbline">فرصتك قبل النقلة: ' + Math.round(before) + '%.</div>'
+    + '<div class="rbline">لعبت ' + ccEsc(retry.played || '') + '، وبقت ' + (after == null ? '؟' : Math.round(after) + '%') + '.</div>'
+    + '<div class="rbline strong">' + ccEsc(line) + '</div>'
+    + '<button type="button" class="ctl" id="retryBack">رجّع المباراة زي ما كانت</button>';
+  var b = $('retryBack');
+  if (b) b.onclick = endRetry;
+}
+
 /* ---------- critical moments: the few plies that decided the game ---------- */
 function momentsList() {
   var n = S.moves.length, out = [], seen = {};
@@ -4893,6 +5002,7 @@ function renderMoments() {
       + '<span class="momline">' + ccEsc(Math.ceil(m.ply / 2) + '. ' + m.san)
       + ' · قبل ' + m.before + '% بعد ' + m.after + '%'
       + (m.best && m.best !== m.san ? ' · الأفضل ' + ccEsc(m.best) : '') + '</span>'
+      + '<span class="momretry" data-retry="' + m.ply + '">جرّبها تاني</span>'
       + '</button>';
   }
   el.innerHTML = h;
