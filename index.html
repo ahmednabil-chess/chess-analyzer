@@ -3846,6 +3846,47 @@ function moveFromUci(fen, uci) {
 /* ---------------- engine ---------------- */
 
 var engineFull = false, fullWasmBytes = null;
+
+/* positions already analysed are kept in IndexedDB so a reload does not redo them */
+var IDB_NAME = 'chess-sf-cache', IDB_STORE = 'pos', idbPromise = null;
+function idbOpen() {
+  if (idbPromise) return idbPromise;
+  idbPromise = new Promise(function (res, rej) {
+    if (!window.indexedDB) { rej(new Error('no idb')); return; }
+    var r = indexedDB.open(IDB_NAME, 1);
+    r.onupgradeneeded = function () { try { r.result.createObjectStore(IDB_STORE, { keyPath: 'k' }); } catch (e) { } };
+    r.onsuccess = function () { res(r.result); };
+    r.onerror = function () { rej(r.error || new Error('idb error')); };
+  });
+  return idbPromise;
+}
+function idbPut(fen, res) {
+  if (!fen || !res || !res.score) return;
+  idbOpen().then(function (db) {
+    var tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put({
+      k: fen, eng: engineFull ? 'full' : 'lite',
+      score: res.score, best: res.best, second: res.second || null,
+      depth: res.depth || 0, ms: res.ms || 0, ts: Date.now()
+    });
+  }).catch(function () { });
+}
+function idbPreload() {
+  idbOpen().then(function (db) {
+    var req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).getAll();
+    req.onsuccess = function () {
+      var rows = req.result || [], want = engineFull ? 'full' : 'lite', n = 0;
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        if (!r || !r.k || r.eng !== want) continue;
+        if (S.cache[r.k]) continue;
+        S.cache[r.k] = { fen: r.k, score: r.score, best: r.best, second: r.second, depth: r.depth, ms: r.ms, lines: [] };
+        n++;
+      }
+      if (n && S.moves.length && !review.running) { recomputeLabels(); }
+    };
+  }).catch(function () { });
+}
 var FULL_WASM_URL = 'engine/sf-full.wasm', FULL_GLUE_URL = 'engine/sf-full.js', FULL_CACHE = 'chess-sf-full-v1';
 
 function bootEngine() {
@@ -3974,18 +4015,39 @@ if (fullBtnEl) fullBtnEl.addEventListener('click', enableFullEngine);
 function enableFullEngine() {
   var btn = $('fullBtn');
   if (!btn || btn.getAttribute('data-busy') === '1') return;
+  if (btn.getAttribute('data-confirm') !== '1') {
+    btn.setAttribute('data-confirm', '1');
+    setFullBtn('متأكد؟ التنزيل 94 ميجا من بياناتك — دوس تاني');
+    setTimeout(function () {
+      if (btn.getAttribute('data-busy') !== '1') {
+        btn.removeAttribute('data-confirm');
+        setFullBtn('نزّل المحرك الكامل (94 ميجا)');
+      }
+    }, 9000);
+    return;
+  }
+  btn.removeAttribute('data-confirm');
   btn.setAttribute('data-busy', '1');
   setFullBtn('بنزّل المحرك الكامل… 0%');
+  var guard = setTimeout(function () {
+    if (btn.getAttribute('data-busy') === '1') {
+      btn.removeAttribute('data-busy');
+      setFullBtn('التنزيل وقف — جرّب تاني (المحرك السريع شغال عادي)');
+      engineFull = false;
+    }
+  }, 240000);
   loadFullEngine(function (got, total) {
     var pct = total ? Math.round(got * 100 / total) : 0;
     setFullBtn(total ? 'بنزّل المحرك الكامل… ' + pct + '%' : 'بنزّل المحرك الكامل… ' + Math.round(got / 1048576) + ' ميجا');
   }).then(function () {
+    clearTimeout(guard);
     btn.removeAttribute('data-busy');
     setFullBtn('المحرك الكامل شغال ✓');
     btn.classList.add('primary');
     review.wait = 0;
     if (S.moves.length) startReview();
   }).catch(function (err) {
+    clearTimeout(guard);
     btn.removeAttribute('data-busy');
     setFullBtn('نزّل المحرك الكامل (94 ميجا) — التنزيل فشل، جرّب تاني');
     engineFull = false;
@@ -4066,7 +4128,7 @@ function finishSearch(bm) {
     live: a.live
   };
   res.lines = [a.buf[1], a.buf[2], a.buf[3]].filter(function (x) { return !!x; });
-  if (res.score) S.cache[a.fen] = res;
+  if (res.score) { S.cache[a.fen] = res; idbPut(a.fen, res); }
   if (a.task.cb) a.task.cb(res);
   if (typeof onSearchDone === 'function') onSearchDone(res);
   pump();
@@ -4285,6 +4347,7 @@ $('loadPgn').addEventListener('click', function () {
 goTo(0);
 bootEngine();
 setTimeout(function () { if (typeof tryCachedFullEngine === 'function') tryCachedFullEngine(); }, 1200);
+setTimeout(function () { if (typeof idbPreload === 'function') idbPreload(); }, 900);
 
 /* ============ review layer: PGN import, move labels, accuracy ============ */
 
@@ -4322,7 +4385,6 @@ function loadPgnText(txt, orient) {
   S.moves = moves;
   S.positions = positions;
   S.labels = [];
-  S.cache = {};
   S.orientation = orient === 'b' ? 'b' : 'w';
   goTo(0);
   startReview();
@@ -4820,7 +4882,7 @@ function ccErrText(e) {
   var msg = String(e && e.message ? e.message : e);
   if (/HTTP 404/.test(msg)) return 'مفيش حساب بالاسم ده على chess.com.';
   if (/HTTP 403|HTTP 429/.test(msg)) return 'chess.com رافض الطلبات دلوقتي (حماية من البوتات). جرّب تاني بعد شوية.';
-  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'مش قادر أوصل لـ chess.com من الصفحة دي. اتأكد إن فيه نت وجرّب تاني.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'chess.com رفض الطلب من المتصفح ده (حماية Cloudflare) — مش من النت عندك. جرّب تاني بعد شوية، أو استخدم «استيراد PGN»: انسخ الـPGN من صفحة المباراة على chess.com والزقها هنا، وده بيشتغل في أي وقت.';
   return 'حصلت مشكلة: ' + msg;
 }
 
