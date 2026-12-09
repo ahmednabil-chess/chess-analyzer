@@ -229,6 +229,8 @@ button.ccgame:active{background:#2b323c}
     <div id="promo" class="promo hidden"></div>
   </div>
 
+  <div id="retryBox" class="retrybox hidden"></div>
+  <div id="trainBox" class="retrybox hidden"></div>
   <div class="evalrow">
     <span class="side">أسود</span>
     <div class="bar"><i id="barFill"></i></div>
@@ -278,8 +280,6 @@ button.ccgame:active{background:#2b323c}
 
   <div id="counts" class="counts hidden"></div>
   <div id="moments" class="moments hidden"></div>
-  <div id="retryBox" class="retrybox hidden"></div>
-  <div id="trainBox" class="retrybox hidden"></div>
 
   <div class="controls">
     <button id="undo" class="ctl" type="button">رجّع نقلة</button>
@@ -4947,6 +4947,7 @@ function trainerShow() {
   cur = new Chess(fen);
   S.orientation = (it.ply % 2 === 1) ? 'w' : 'b';
   goTo(0);
+  var pm = panelEl(); if (pm) pm.classList.add('masked');
   renderTrainerBox();
 }
 
@@ -4975,6 +4976,7 @@ function trainerUserMoved() {
   if (!trainer.on || trainer.done) return;
   var it = trainer.item;
   if (!it || !S.moves.length) return;
+  var pm2 = panelEl(); if (pm2) pm2.classList.remove('masked');
   var mv = S.moves[0];
   var played = mv.from + mv.to + (mv.promotion || '');
   var fenAfter = S.positions[1];

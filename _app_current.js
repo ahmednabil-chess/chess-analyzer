@@ -1211,6 +1211,7 @@ function trainerShow() {
   cur = new Chess(fen);
   S.orientation = (it.ply % 2 === 1) ? 'w' : 'b';
   goTo(0);
+  var pm = panelEl(); if (pm) pm.classList.add('masked');
   renderTrainerBox();
 }
 
@@ -1239,6 +1240,7 @@ function trainerUserMoved() {
   if (!trainer.on || trainer.done) return;
   var it = trainer.item;
   if (!it || !S.moves.length) return;
+  var pm2 = panelEl(); if (pm2) pm2.classList.remove('masked');
   var mv = S.moves[0];
   var played = mv.from + mv.to + (mv.promotion || '');
   var fenAfter = S.positions[1];
