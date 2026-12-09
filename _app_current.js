@@ -280,10 +280,12 @@ if (tabbarEl) {
     if (t === 'pgn') { importModal.classList.remove('hidden'); }
     else if (t === 'cc') { var c = $('ccBtn'); if (c) c.click(); }
     else if (t === 'settings') { var sm = $('settingsModal'); if (sm) sm.classList.remove('hidden'); }
+    else if (t === 'reviews') { var rm = $('revModal'); if (rm) rm.classList.remove('hidden'); renderReviews(); }
     else {
       importModal.classList.add('hidden');
       var cm = $('ccModal'); if (cm) cm.classList.add('hidden');
       var st = $('settingsModal'); if (st) st.classList.add('hidden');
+      var rvm = $('revModal'); if (rvm) rvm.classList.add('hidden');
     }
   });
 }
@@ -300,6 +302,17 @@ else wireTabs();
 /* the settings sheet is marked up after this script, so bind its controls once the DOM is there */
 function wireSheet() {
   wireModes();
+  var rc = $('closeRev');
+  if (rc && !rc.__wired) { rc.__wired = 1; rc.addEventListener('click', function () { var m = $('revModal'); if (m) m.classList.add('hidden'); }); }
+  var rl = $('revList');
+  if (rl && !rl.__wired) {
+    rl.__wired = 1;
+    rl.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.revrow') : null;
+      if (!b) return;
+      openSaved(b.getAttribute('data-id'));
+    });
+  }
   var fb = $('fullBtn');
   if (fb && !fb.__wired) { fb.__wired = 1; fb.addEventListener('click', enableFullEngine); }
 }
@@ -679,6 +692,13 @@ function loadPgnText(txt, orient) {
   }
   S.moves = moves;
   S.positions = positions;
+  S.pgnText = txt;
+  var hd = {};
+  try { hd = g.header() || {}; } catch (e) { hd = {}; }
+  S.meta = {
+    white: hd.White || '', black: hd.Black || '', result: hd.Result || '',
+    date: hd.Date || '', event: hd.Event || '', url: ''
+  };
   S.labels = [];
   S.orientation = orient === 'b' ? 'b' : 'w';
   goTo(0);
@@ -781,6 +801,7 @@ function stepReview() {
     updateProg();
     progEl.classList.add('hidden');
     recomputeLabels();
+    saveReview();
     return;
   }
   var fen = S.positions[review.i];
@@ -1084,6 +1105,128 @@ function renderCounts() {
 
 /* ---------- chrome ---------- */
 
+
+
+/* ---------- saved reviews: every analysed game stays on the phone ---------- */
+var GDB = 'chess-games', GSTORE = 'games', gdbPromise = null;
+
+function gdb() {
+  if (gdbPromise) return gdbPromise;
+  gdbPromise = new Promise(function (res, rej) {
+    if (!window.indexedDB) { rej(new Error('no idb')); return; }
+    var r = indexedDB.open(GDB, 1);
+    r.onupgradeneeded = function () { try { r.result.createObjectStore(GSTORE, { keyPath: 'id' }); } catch (e) { } };
+    r.onsuccess = function () { res(r.result); };
+    r.onerror = function () { rej(r.error || new Error('idb')); };
+  });
+  return gdbPromise;
+}
+
+function hashStr(s) {
+  var h = 5381, i;
+  for (i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+function reviewRecord() {
+  var meta = S.meta || {};
+  var evals = [], i;
+  for (i = 0; i < S.positions.length; i++) {
+    var c = S.cache[S.positions[i]];
+    evals.push(c && c.score ? { s: c.score, b: c.best, d: c.depth || 0 } : null);
+  }
+  var counts = { w: {}, b: {} }, wSum = 0, wN = 0, bSum = 0, bN = 0, scored = 0;
+  for (i = 0; i < S.labels.length; i++) {
+    var L = S.labels[i];
+    if (!L || !LABELS[L.key]) continue;
+    var side = (i % 2 === 0) ? 'w' : 'b';
+    counts[side][L.key] = (counts[side][L.key] || 0) + 1;
+    if (L.key === 'book') continue;
+    scored++;
+    var acc = moveAccuracy(L.drop);
+    if (side === 'w') { wSum += acc; wN++; } else { bSum += acc; bN++; }
+  }
+  return {
+    id: hashStr(String(S.pgnText || '') + '|' + (meta.url || '')),
+    pgn: S.pgnText || '',
+    san: S.moves.map(function (m) { return m.san; }),
+    meta: meta,
+    evals: evals,
+    counts: counts,
+    scored: scored,
+    accW: wN ? Math.round(wSum / wN) : null,
+    accB: bN ? Math.round(bSum / bN) : null,
+    plyCount: S.moves.length,
+    engine: engineFull ? 'full' : 'lite',
+    mode: reviewMode,
+    savedAt: Date.now()
+  };
+}
+
+function saveReview() {
+  if (!S.moves.length || S.moves.length < 4 || !S.pgnText) return;
+  try {
+    var rec = reviewRecord();
+    gdb().then(function (db) {
+      db.transaction(GSTORE, 'readwrite').objectStore(GSTORE).put(rec);
+    }).catch(function () { });
+  } catch (e) { }
+}
+
+function renderReviews() {
+  var el = $('revList'), msg = $('revMsg');
+  if (!el) return;
+  el.innerHTML = '';
+  if (msg) msg.textContent = 'بجيب مراجعاتك…';
+  gdb().then(function (db) {
+    var req = db.transaction(GSTORE, 'readonly').objectStore(GSTORE).getAll();
+    req.onsuccess = function () {
+      var rows = (req.result || []).slice().sort(function (x, y) { return (y.savedAt || 0) - (x.savedAt || 0); });
+      if (!rows.length) {
+        if (msg) msg.textContent = 'لسه مفيش مراجعات محفوظة. حمّل مباراة وسيب التحليل يخلص، وهتتحفظ هنا لوحدها.';
+        return;
+      }
+      if (msg) msg.textContent = 'محفوظ عندك ' + rows.length + ' مراجعة. دوس على أي واحدة تفتحها بنفس التحليل من غير ما يتحسب تاني.';
+      var h = '';
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i], m = r.meta || {};
+        var acc = (r.accW != null && r.accB != null) ? (' · دقة ' + r.accW + '%/' + r.accB + '%') : '';
+        var blunders = ((r.counts && r.counts.w && r.counts.w.blunder) || 0) + ((r.counts && r.counts.b && r.counts.b.blunder) || 0);
+        h += '<button type="button" class="revrow" data-id="' + r.id + '">'
+          + '<span class="revmain">' + ccEsc((m.white || '؟') + ' ضد ' + (m.black || '؟')) + '</span>'
+          + '<span class="revsub">' + ccEsc(m.date || '') + (m.result ? ' · ' + ccEsc(m.result) : '')
+          + ' · ' + r.plyCount + ' نقلة' + acc + (blunders ? ' · ' + blunders + ' غلطة كبيرة' : '') + '</span>'
+          + '</button>';
+      }
+      el.innerHTML = h;
+    };
+  }).catch(function () { if (msg) msg.textContent = 'مش قادر أفتح مخزن المراجعات في المتصفح ده.'; });
+}
+
+function openSaved(id) {
+  gdb().then(function (db) {
+    var req = db.transaction(GSTORE, 'readonly').objectStore(GSTORE).get(id);
+    req.onsuccess = function () {
+      var r = req.result;
+      if (!r) return;
+      var err = loadPgnText(r.pgn);
+      if (err) { if ($('revMsg')) $('revMsg').textContent = err; return; }
+      if (S.meta && r.meta) {
+        S.meta.url = r.meta.url || '';
+        S.meta.timeClass = r.meta.timeClass || '';
+        S.meta.timeControl = r.meta.timeControl || '';
+      }
+      for (var i = 0; i < r.evals.length && i < S.positions.length; i++) {
+        var e = r.evals[i];
+        if (!e || !e.s) continue;
+        S.cache[S.positions[i]] = { fen: S.positions[i], score: e.s, best: e.b, second: null, depth: e.d || 0, ms: 1e9, lines: [] };
+      }
+      var rv = $('revModal'); if (rv) rv.classList.add('hidden');
+      recomputeLabels();
+      startReview();
+    };
+  }).catch(function () { });
+}
 
 /* ---------- short Arabic comment for the move on screen ---------- */
 function sanOf(fen, uci) {
@@ -1389,6 +1532,14 @@ ccListEl.addEventListener('click', function (e) {
   var user = String(ccUserEl.value || '').trim().toLowerCase();
   var me = (g.white && String(g.white.username || '').toLowerCase() === user) ? 'w' : 'b';
   var err = loadPgnText(g.pgn, me);
+  if (!err && S.meta) {
+    S.meta.url = g.url || '';
+    S.meta.timeClass = g.time_class || '';
+    S.meta.timeControl = g.time_control || '';
+    S.meta.white = (g.white && g.white.username) || S.meta.white;
+    S.meta.black = (g.black && g.black.username) || S.meta.black;
+    S.meta.result = (g.white && g.white.result) + '-' + (g.black && g.black.result);
+  }
   if (err) { ccMsgEl.className = 'ccmsg bad'; ccMsgEl.textContent = err; return; }
   ccModal.classList.add('hidden');
   ccUserEl.blur();
