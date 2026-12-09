@@ -160,6 +160,17 @@ function idbPut(fen, res) {
     });
   }).catch(function () { });
 }
+function forgetFens(fens) {
+  var i;
+  for (i = 0; i < fens.length; i++) { try { delete S.cache[fens[i]]; } catch (e) { } }
+  try {
+    idbOpen().then(function (db) {
+      var tx = db.transaction(IDB_STORE, 'readwrite'), os = tx.objectStore(IDB_STORE);
+      for (var j = 0; j < fens.length; j++) { try { os.delete(fens[j]); } catch (e) { } }
+    }).catch(function () { });
+  } catch (e) { }
+}
+
 function idbPreload() {
   idbOpen().then(function (db) {
     var req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).getAll();
@@ -329,7 +340,7 @@ function wireSheet() {
       if (!id) return;
       setReviewModeQuiet('accurate');
       var rm = $('revModal'); if (rm) rm.classList.add('hidden');
-      openSaved(id);
+      openSaved(id, true);
     });
   }
   var opw = $('openings');
@@ -1616,7 +1627,7 @@ function renderReviews() {
   }).catch(function () { if (msg) msg.textContent = 'مش قادر أفتح مخزن المراجعات في المتصفح ده.'; });
 }
 
-function openSaved(id) {
+function openSaved(id, fresh) {
   gdb().then(function (db) {
     var req = db.transaction(GSTORE, 'readonly').objectStore(GSTORE).get(id);
     req.onsuccess = function () {
@@ -1630,10 +1641,14 @@ function openSaved(id) {
         S.meta.timeClass = r.meta.timeClass || '';
         S.meta.timeControl = r.meta.timeControl || '';
       }
-      for (var i = 0; i < r.evals.length && i < S.positions.length; i++) {
-        var e = r.evals[i];
-        if (!e || !e.s) continue;
-        S.cache[S.positions[i]] = { fen: S.positions[i], score: e.s, best: e.b, second: null, depth: e.d || 0, ms: 1e9, lines: [] };
+      if (fresh) {
+        forgetFens(S.positions);
+      } else {
+        for (var i = 0; i < r.evals.length && i < S.positions.length; i++) {
+          var e = r.evals[i];
+          if (!e || !e.s) continue;
+          S.cache[S.positions[i]] = { fen: S.positions[i], score: e.s, best: e.b, second: null, depth: e.d || 0, ms: 1e9, lines: [] };
+        }
       }
       var rv = $('revModal'); if (rv) rv.classList.add('hidden');
       recomputeLabels();
