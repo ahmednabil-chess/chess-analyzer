@@ -1180,14 +1180,30 @@ function ccErrText(e) {
   var msg = String(e && e.message ? e.message : e);
   if (/HTTP 404/.test(msg)) return 'مفيش حساب بالاسم ده على chess.com.';
   if (/HTTP 403|HTTP 429/.test(msg)) return 'chess.com رافض الطلبات دلوقتي (حماية من البوتات). جرّب تاني بعد شوية.';
-  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'chess.com رفض الطلب من المتصفح ده (حماية Cloudflare) — مش من النت عندك. جرّب تاني بعد شوية، أو استخدم «استيراد PGN»: انسخ الـPGN من صفحة المباراة على chess.com والزقها هنا، وده بيشتغل في أي وقت.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'مش قادر أوصل لـ chess.com دلوقتي، لا مباشرة ولا عن طريق البروكسي. جرّب تاني بعد شوية، أو استخدم «استيراد PGN»: انسخ الـPGN من صفحة المباراة على chess.com والزقها هنا، وده بيشتغل في أي وقت.';
   return 'حصلت مشكلة: ' + msg;
+}
+
+/* chess.com answers a browser on another origin with a Cloudflare challenge and no CORS header,
+   so the same public API URL is retried through a read-only text proxy. Only chess.com API URLs go through it. */
+var CC_PROXY = 'https://r.jina.ai/';
+
+function ccParseJson(txt) {
+  var s = String(txt == null ? '' : txt).replace(/^\uFEFF/, '');
+  var i = s.search(/[\{\[]/);
+  if (i < 0) throw new Error('bad body');
+  return JSON.parse(s.slice(i));
 }
 
 function ccFetchJson(url) {
   return fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(function (r) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
+  }).catch(function () {
+    return fetch(CC_PROXY + url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).then(ccParseJson);
   });
 }
 
