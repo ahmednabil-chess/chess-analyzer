@@ -4948,6 +4948,11 @@ function ccLoadGames() {
   ccMsgEl.textContent = 'بجيب مبارياتك من chess.com…';
   ccListEl.innerHTML = '';
   ccGames = [];
+  var slowTimer = setTimeout(function () {
+    if (/^بجيب مبارياتك/.test(ccMsgEl.textContent || '')) {
+      ccMsgEl.textContent = 'البروكسي بطيء شوية… استنى، ممكن تاخد لحد 30 ثانية.';
+    }
+  }, 6000);
   ccFetchJson(CC_API + '/player/' + encodeURIComponent(user) + '/games/archives').then(function (data) {
     var archives = (data && data.archives) || [];
     if (!archives.length) throw new Error('مفيش أرشيف مباريات للحساب ده.');
@@ -4961,8 +4966,10 @@ function ccLoadGames() {
       return all.slice(0, 25);
     });
   }).then(function (games) {
+    clearTimeout(slowTimer);
     ccRenderGames(user, games);
   }).catch(function (e) {
+    clearTimeout(slowTimer);
     ccMsgEl.className = 'ccmsg bad';
     ccMsgEl.textContent = ccErrText(e);
   });
