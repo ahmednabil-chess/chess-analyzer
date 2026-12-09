@@ -151,6 +151,14 @@ footer{width:var(--bw);margin:14px auto 0;font-size:10.5px;color:#6b7482;text-al
 .cchip{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#dfe6ef;background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:2px 5px;min-height:22px;direction:ltr}
 .cdot{width:14px;height:14px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:8.5px;font-weight:800;color:#fff;line-height:1}
 .fullnote{grid-column:1 / -1;font-size:11px;line-height:1.5;color:var(--dim);margin:-2px 2px 4px}
+body{padding-bottom:66px}
+#tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;background:#151a21;border-top:1px solid var(--line);z-index:60;padding-bottom:env(safe-area-inset-bottom);direction:rtl}
+#tabbar button{flex:1;background:none;border:0;color:var(--dim);font:inherit;font-size:11px;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:54px;cursor:pointer}
+#tabbar button .ti{font-size:18px;line-height:1}
+#tabbar button.on{color:#fff}
+.setlabel{font-size:12px;color:var(--dim);margin:12px 2px 2px}
+.modal{align-items:flex-end;padding:0}
+.modalcard{border-radius:18px 18px 0 0;max-width:100%;max-height:80vh;overflow:auto;padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 .prog{width:var(--bw);margin:6px auto 0;font-size:11px;color:var(--dim);text-align:center}
 .controls .wide{grid-column:1 / -1}
 .modal{position:fixed;inset:0;background:rgba(6,8,11,.88);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
@@ -236,10 +244,7 @@ button.ccgame:active{background:#2b323c}
     <button id="last" class="nav" type="button" aria-label="آخر المباراة">&#9197;</button>
   </div>
 
-  <div id="modes" class="modes">
-    <button type="button" data-mode="fast" class="on">تحليل سريع</button>
-    <button type="button" data-mode="accurate">تحليل دقيق</button>
-  </div>
+  
 
   <div id="strip" class="strip hidden"></div>
   <div id="prog" class="prog hidden"></div>
@@ -257,10 +262,9 @@ button.ccgame:active{background:#2b323c}
     <button id="reset" class="ctl" type="button">من الأول</button>
     <button id="flip" class="ctl" type="button">اقلب البورد</button>
     <button id="deep" class="ctl primary" type="button">تحليل أعمق</button>
-    <button id="fullBtn" class="ctl wide" type="button">نزّل المحرك الكامل (94 ميجا)</button>
-    <div class="fullnote">المحرك الكامل بيتنزّل مرة واحدة (حوالي 94 ميجا من بياناتك) ويفضل محفوظ على الموبايل، وبعدها التحليل الدقيق يبقى أقوى ويشتغل من غير نت.</div>
-    <button id="importBtn" class="ctl wide" type="button">استورد مباراة PGN</button>
-    <button id="ccBtn" class="ctl wide" type="button">مبارياتي على chess.com</button>
+    
+    <button id="importBtn" class="ctl wide hidden" type="button">استورد مباراة PGN</button>
+    <button id="ccBtn" class="ctl wide hidden" type="button">مبارياتي على chess.com</button>
   </div>
 
   <footer>
@@ -3935,6 +3939,35 @@ function loadFullEngine(onProgress) {
   });
 }
 
+function wireTabs() {
+var tabbarEl = $('tabbar');
+if (tabbarEl) {
+  tabbarEl.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!b) return;
+    var t = b.getAttribute('data-tab');
+    var btns = tabbarEl.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) btns[i].className = (btns[i] === b) ? 'on' : '';
+    if (t === 'pgn') { importModal.classList.remove('hidden'); }
+    else if (t === 'cc') { var c = $('ccBtn'); if (c) c.click(); }
+    else if (t === 'settings') { var sm = $('settingsModal'); if (sm) sm.classList.remove('hidden'); }
+    else {
+      importModal.classList.add('hidden');
+      var cm = $('ccModal'); if (cm) cm.classList.add('hidden');
+      var st = $('settingsModal'); if (st) st.classList.add('hidden');
+    }
+  });
+}
+var closeSettingsEl = $('closeSettings');
+if (closeSettingsEl) closeSettingsEl.addEventListener('click', function () {
+  var st = $('settingsModal'); if (st) st.classList.add('hidden');
+  var btns = document.querySelectorAll('#tabbar button');
+  for (var i = 0; i < btns.length; i++) btns[i].className = btns[i].getAttribute('data-tab') === 'board' ? 'on' : '';
+});
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireTabs);
+else wireTabs();
+
 var fullBtnEl = $('fullBtn');
 if (fullBtnEl) fullBtnEl.addEventListener('click', enableFullEngine);
 
@@ -4883,5 +4916,29 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
+
+<div id="settingsModal" class="modal hidden">
+  <div class="modalcard">
+    <h2>الإعدادات</h2>
+    <div class="setlabel">دقة التحليل</div>
+    <div id="modes" class="modes">
+    <button type="button" data-mode="fast" class="on">تحليل سريع</button>
+    <button type="button" data-mode="accurate">تحليل دقيق</button>
+  </div>
+    <div class="setlabel">المحرك</div>
+    <button id="fullBtn" class="ctl wide" type="button">نزّل المحرك الكامل (94 ميجا)</button>
+    <div class="fullnote">المحرك الكامل بيتنزّل مرة واحدة (حوالي 94 ميجا من بياناتك) ويفضل محفوظ على الموبايل، وبعدها التحليل الدقيق يبقى أقوى ويشتغل من غير نت.</div>
+    <div class="modalbtns">
+      <button id="closeSettings" class="ctl" type="button">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<nav id="tabbar">
+  <button type="button" data-tab="board" class="on"><span class="ti">&#9823;</span><span>تحليل</span></button>
+  <button type="button" data-tab="cc"><span class="ti">&#9822;</span><span>مبارياتي</span></button>
+  <button type="button" data-tab="pgn"><span class="ti">&#8681;</span><span>استيراد</span></button>
+  <button type="button" data-tab="settings"><span class="ti">&#9881;</span><span>الإعدادات</span></button>
+</nav>
 </body>
 </html>
