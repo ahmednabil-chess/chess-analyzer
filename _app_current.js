@@ -297,8 +297,15 @@ if (closeSettingsEl) closeSettingsEl.addEventListener('click', function () {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireTabs);
 else wireTabs();
 
-var fullBtnEl = $('fullBtn');
-if (fullBtnEl) fullBtnEl.addEventListener('click', enableFullEngine);
+/* the settings sheet is marked up after this script, so bind its controls once the DOM is there */
+function wireSheet() {
+  wireModes();
+  var fb = $('fullBtn');
+  if (fb && !fb.__wired) { fb.__wired = 1; fb.addEventListener('click', enableFullEngine); }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireSheet);
+else wireSheet();
+setTimeout(wireSheet, 500);
 
 function enableFullEngine() {
   var btn = $('fullBtn');
@@ -699,14 +706,17 @@ var reviewMode = 'fast';
 function rmode() { return MODES[reviewMode] || MODES.fast; }
 var REVIEW_BAND = 4;
 
-var modesWrap = $('modes');
-if (modesWrap) {
-  modesWrap.addEventListener('click', function (e) {
-    var b = e.target && e.target.closest ? e.target.closest('button') : null;
-    if (!b) return;
-    var m = b.getAttribute('data-mode');
-    if (m) setReviewMode(m);
-  });
+function wireModes() {
+  var modesWrap = $('modes');
+  if (modesWrap && !modesWrap.__wired) {
+    modesWrap.__wired = 1;
+    modesWrap.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('button') : null;
+      if (!b) return;
+      var m = b.getAttribute('data-mode');
+      if (m) setReviewMode(m);
+    });
+  }
 }
 
 function setReviewMode(m) {
