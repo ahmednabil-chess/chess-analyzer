@@ -143,6 +143,12 @@ footer{width:var(--bw);margin:14px auto 0;font-size:10.5px;color:#6b7482;text-al
 .revlist{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:52vh;overflow:auto}
 .revrow{display:flex;flex-direction:column;gap:3px;text-align:right;background:#171d22;border:1px solid #262d34;border-radius:12px;padding:10px 12px;color:#e8edf1;font-family:inherit}
 .revrow:active{background:#1e252b}
+.moments{margin-top:10px;display:flex;flex-direction:column;gap:7px}
+.momhead{font-size:12px;font-weight:700;color:#9aa6ae;margin-bottom:2px}
+.mom{display:flex;flex-direction:column;gap:3px;text-align:right;background:#171d22;border:1px solid #262d34;border-radius:11px;padding:9px 11px;color:#e8edf1;font-family:inherit}
+.mom:active{background:#1e252b}
+.momtitle{font-size:12.5px;font-weight:700;color:#e9c46a}
+.momline{font-size:11.5px;color:#9aa6ae}
 .revmain{font-size:13.5px;font-weight:700}
 .revsub{font-size:11.5px;color:#9aa6ae}
 .acc{width:var(--bw);margin:9px auto 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 12px}
@@ -264,6 +270,7 @@ button.ccgame:active{background:#2b323c}
   </div>
 
   <div id="counts" class="counts hidden"></div>
+  <div id="moments" class="moments hidden"></div>
 
   <div class="controls">
     <button id="undo" class="ctl" type="button">رجّع نقلة</button>
@@ -4024,6 +4031,15 @@ function wireSheet() {
   wireModes();
   var rc = $('closeRev');
   if (rc && !rc.__wired) { rc.__wired = 1; rc.addEventListener('click', function () { var m = $('revModal'); if (m) m.classList.add('hidden'); }); }
+  var mo = $('moments');
+  if (mo && !mo.__wired) {
+    mo.__wired = 1;
+    mo.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.mom') : null;
+      if (!b) return;
+      goTo(parseInt(b.getAttribute('data-ply'), 10));
+    });
+  }
   var rl = $('revList');
   if (rl && !rl.__wired) {
     rl.__wired = 1;
@@ -4349,6 +4365,7 @@ function refreshChrome() {
   if (typeof renderStrip === 'function') renderStrip();
   if (typeof renderBadge === 'function') renderBadge();
   if (typeof renderAccuracy === 'function') renderAccuracy();
+  if (typeof renderMoments === 'function') renderMoments();
   plyInfoEl.textContent = S.ply === 0 ? 'البداية' : 'نقلة ' + Math.ceil(S.ply / 2) + ' من ' + Math.ceil(S.moves.length / 2);
 }
 
@@ -4826,6 +4843,61 @@ function renderCounts() {
 /* ---------- chrome ---------- */
 
 
+
+
+/* ---------- critical moments: the few plies that decided the game ---------- */
+function momentsList() {
+  var n = S.moves.length, out = [], seen = {};
+  var firstSwing = null, threw = null, flip = null, biggest = null;
+  for (var i = 1; i <= n; i++) {
+    var cB = S.cache[S.positions[i - 1]], cA = S.cache[S.positions[i]];
+    if (!cB || !cA || !cB.score || !cA.score) continue;
+    if (!cB.best) continue;
+    var before = winPct(cB.score), after = 100 - winPct(cA.score);
+    var drop = before - after;
+    var row = {
+      ply: i, before: Math.round(before), after: Math.round(after), drop: drop,
+      san: S.moves[i - 1].san, side: (i % 2 === 1) ? 'الأبيض' : 'الأسود',
+      best: sanOf(S.positions[i - 1], cB.best)
+    };
+    if (!firstSwing && drop >= 25) firstSwing = row;
+    if (!threw && before >= 75 && after < 60) threw = row;
+    if (!flip && before >= 55 && after <= 45) flip = row;
+    if (!biggest || drop > biggest.drop) biggest = row;
+  }
+  function push(row, title) {
+    if (!row || seen[row.ply]) return;
+    seen[row.ply] = 1;
+    row.title = title;
+    out.push(row);
+  }
+  push(threw, 'فوز كان في إيده');
+  push(firstSwing, 'أول هبوط كبير');
+  push(flip, 'الموقف اتقلب');
+  push(biggest, 'أكبر هبوط');
+  return out.slice(0, 4);
+}
+
+function renderMoments() {
+  var el = $('moments');
+  if (!el) return;
+  if (!review || review.running || !S.moves || !S.moves.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  var list = [];
+  try { list = momentsList(); } catch (e) { list = []; }
+  if (!list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  var h = '<div class="momhead">لحظات المباراة</div>';
+  for (var i = 0; i < list.length; i++) {
+    var m = list[i];
+    h += '<button type="button" class="mom" data-ply="' + m.ply + '">'
+      + '<span class="momtitle">' + ccEsc(m.title) + ' · ' + ccEsc(m.side) + '</span>'
+      + '<span class="momline">' + ccEsc(Math.ceil(m.ply / 2) + '. ' + m.san)
+      + ' · قبل ' + m.before + '% بعد ' + m.after + '%'
+      + (m.best && m.best !== m.san ? ' · الأفضل ' + ccEsc(m.best) : '') + '</span>'
+      + '</button>';
+  }
+  el.innerHTML = h;
+  el.classList.remove('hidden');
+}
 
 /* ---------- saved reviews: every analysed game stays on the phone ---------- */
 var GDB = 'chess-games', GSTORE = 'games', gdbPromise = null;
