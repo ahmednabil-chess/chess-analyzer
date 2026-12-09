@@ -319,6 +319,19 @@ function wireSheet() {
       goTo(parseInt(b.getAttribute('data-ply'), 10));
     });
   }
+  var dsh = $('dash');
+  if (dsh && !dsh.__wired) {
+    dsh.__wired = 1;
+    dsh.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('#dashRedo') : null;
+      if (!b) return;
+      var id = b.getAttribute('data-id');
+      if (!id) return;
+      setReviewModeQuiet('accurate');
+      var rm = $('revModal'); if (rm) rm.classList.add('hidden');
+      openSaved(id);
+    });
+  }
   var opw = $('openings');
   if (opw && !opw.__wired) {
     opw.__wired = 1;
@@ -780,6 +793,18 @@ function wireModes() {
       var m = b.getAttribute('data-mode');
       if (m) setReviewMode(m);
     });
+  }
+}
+
+function setReviewModeQuiet(m) {
+  if (!MODES[m]) return;
+  reviewMode = m;
+  var wrap = $('modes');
+  if (wrap) {
+    var btns = wrap.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].className = (btns[i].getAttribute('data-mode') === m) ? 'on' : '';
+    }
   }
 }
 
@@ -1582,7 +1607,8 @@ function renderReviews() {
         h += '<button type="button" class="revrow" data-id="' + r.id + '">'
           + '<span class="revmain">' + ccEsc((m.white || '؟') + ' ضد ' + (m.black || '؟')) + '</span>'
           + '<span class="revsub">' + ccEsc(m.date || '') + (m.result ? ' · ' + ccEsc(m.result) : '')
-          + ' · ' + r.plyCount + ' نقلة' + acc + (blunders ? ' · ' + blunders + ' غلطة كبيرة' : '') + '</span>'
+          + ' · ' + r.plyCount + ' نقلة' + acc + (blunders ? ' · ' + blunders + ' غلطة كبيرة' : '')
+          + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + '</span>'
           + '</button>';
       }
       el.innerHTML = h;
@@ -1939,11 +1965,12 @@ function reviewStats(games) {
   var st = {
     games: games.length, known: 0, unknown: 0, bad: 0, blunders: 0, hang: 0, thrown: 0,
     accSum: 0, accN: 0, buckets: [0, 0, 0, 0, 0], res: { win: 0, loss: 0, draw: 0 },
-    openingMap: {}, list: []
+    shallow: 0, shallowId: null, openingMap: {}, list: []
   };
   for (var i = 0; i < games.length; i++) {
     var g = games[i], f;
     try { f = gameFacts(g); } catch (e) { continue; }
+    if (g.mode !== 'accurate') { st.shallow++; if (!st.shallowId) st.shallowId = g.id; }
     if (f.known) st.known++; else st.unknown++;
     st.bad += f.bad;
     st.blunders += f.blunders;
@@ -2010,6 +2037,11 @@ function renderDash(st) {
   h += dashRow('نقلات سابت قطعة للخصم', String(st.hang));
   h += dashRow('متوسط دقتك', st.accN ? Math.round(st.accSum / st.accN) + '%' : '—');
   h += dashRow('نتيجتك', st.res.win + ' فوز · ' + st.res.draw + ' تعادل · ' + st.res.loss + ' خسارة');
+  if (st.shallow) {
+    h += '<div class="dashwarn">' + (st.shallow === 1 ? 'المراجعة دي اتحللت بتحليل سريع' : st.shallow + ' مراجعة اتحللوا بتحليل سريع')
+      + '، والتحليل السريع بيدقّق أقل فبيقلّل عدد الغلطات الكبيرة اللي بتتحسب. الأرقام فوق بتدق لما تتحلل بدقة.</div>';
+    if (st.shallowId) h += '<button type="button" class="ctl dashbtn" id="dashRedo" data-id="' + ccEsc(st.shallowId) + '">أعد تحليل آخر مراجعة سريعة بدقة</button>';
+  }
   h += '<div class="dashnote">«سابت قطعة» معناها: بعد غلطتك، أحسن رد عند المحرك كان أخذ قطعة. الدقة محسوبة بمعادلة بتاعتنا على فرق احتمال الفوز، مش أرقام chess.com.</div>';
   el.innerHTML = h;
   el.classList.remove('hidden');
