@@ -145,6 +145,11 @@ footer{width:var(--bw);margin:14px auto 0;font-size:10.5px;color:#6b7482;text-al
 .modes{display:flex;gap:5px;width:var(--bw);margin:9px auto 0;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:3px;direction:rtl}
 .modes button{flex:1;font:inherit;font-size:12.5px;font-weight:600;color:var(--dim);background:transparent;border:0;border-radius:8px;padding:7px 4px;cursor:pointer;min-height:32px}
 .modes button.on{background:#3a4a66;color:#fff}
+.counts{width:var(--bw);margin:8px auto 0;display:flex;flex-direction:column;gap:5px}
+.crow{display:flex;align-items:center;gap:4px;direction:ltr;flex-wrap:wrap}
+.crow .side{font-size:11px;color:var(--dim);min-width:38px;text-align:center;direction:rtl}
+.cchip{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#dfe6ef;background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:2px 5px;min-height:22px;direction:ltr}
+.cdot{width:14px;height:14px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:8.5px;font-weight:800;color:#fff;line-height:1}
 .prog{width:var(--bw);margin:6px auto 0;font-size:11px;color:var(--dim);text-align:center}
 .controls .wide{grid-column:1 / -1}
 .modal{position:fixed;inset:0;background:rgba(6,8,11,.88);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
@@ -244,6 +249,8 @@ button.ccgame:active{background:#2b323c}
     <div id="accNote" class="accnote"></div>
   </div>
 
+  <div id="counts" class="counts hidden"></div>
+
   <div class="controls">
     <button id="undo" class="ctl" type="button">رجّع نقلة</button>
     <button id="reset" class="ctl" type="button">من الأول</button>
@@ -255,7 +262,7 @@ button.ccgame:active{background:#2b323c}
 
   <footer>
     محرك ستوكفيش شغال جوه الصفحة. قطع الشطرنج: <span dir="ltr">Cburnett (CC BY-SA)</span><br>
-    التقييمات (بريليانت / جريت / أفضل نقلة / ممتازة / جيدة / عدم دقة / غلطة / غلطة كبيرة) على أساس فرق احتمال الفوز اللي بيحسبه ستوكفيش لكل موقف. تحليل سريع: بحث قصير لكل نقلة وتدقيق أطول للنقلات القريبة من الحدود. تحليل دقيق: بحث أطول لكل نقلة وتدقيق أعمق للنقلات المشكوك فيها (بياخد دقايق في المباراة). بريليانت مش بتتطلع غير لما تكون النقلة أحسن نقلة عند المحرك والتضحية حقيقية (الخصم ياخد المادة وتفضل متأخر مادتين على الأقل)، والغلطة الكبيرة محتاجة المحرك يبقى واثق. مش أرقام chess.com بالظبط.<br>
+    التقييمات (بريليانت / جريت / أفضل نقلة / ممتازة / جيدة / عدم دقة / غلطة / غلطة كبيرة) على أساس فرق احتمال الفوز اللي بيحسبه ستوكفيش لكل موقف. تحليل سريع: بحث قصير لكل نقلة وتدقيق أطول للنقلات القريبة من الحدود. تحليل دقيق: بحث أطول لكل نقلة وتدقيق أعمق للنقلات المشكوك فيها (بياخد دقايق في المباراة). بريليانت مش بتتطلع غير لما تكون النقلة أحسن نقلة عند المحرك والتضحية حقيقية (الخصم ياخد المادة وتفضل متأخر مادتين على الأقل)، والغلطة الكبيرة محتاجة المحرك يبقى واثق. مش أرقام chess.com بالظبط. نقلات الكتاب (نقلة كتاب) هي نقلات نظرية معروفة من غير تقييم المحرك، ومش بتتحسب في الدقة.<br>
     دوس على القطعة وبعدين على المربع اللي عايز تروحه.
   </footer>
 </div>
@@ -4155,7 +4162,8 @@ var LABELS = {
   good:       { ar: 'جيدة',       color: '#95bb4a', mark: '',   glyph: '\u2713' },
   inaccuracy: { ar: 'عدم دقة',    color: '#f7c631', mark: '',   glyph: '?' },
   mistake:    { ar: 'غلطة',       color: '#ffa459', mark: '',   glyph: '?' },
-  blunder:    { ar: 'غلطة كبيرة', color: '#fa412d', mark: '',   glyph: '??' }
+  blunder:    { ar: 'غلطة كبيرة', color: '#fa412d', mark: '',   glyph: '??' },
+  book:       { ar: 'نقلة كتاب',  color: '#a88865', mark: '',   glyph: '\u{1F4D6}' }
 };
 
 var review = { running: false, i: 0 };
@@ -4341,6 +4349,81 @@ function isGreatMove(ply) {
   return (winPct(cB.score) - winPct(cB.second)) >= 20;
 }
 
+/* ---------- opening book ---------- */
+var BOOK_LINES = [
+  'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3',
+  'e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 d3 f6 Nbd2',
+  'e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 Re1 Nd6 Nxe5 Be7',
+  'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+',
+  'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6',
+  'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 c3 d6 O-O',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nb3 Bb6',
+  'e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Bd6',
+  'e4 e5 Nf3 Nc6 Nc3 Nf6 Bb5 Bb4 O-O O-O d3 d6',
+  'e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7',
+  'e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5',
+  'e4 e5 Bc4 Nf6 d3 c6 Nf3 d5 Bb3',
+  'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6',
+  'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O',
+  'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Be3 Nf6',
+  'e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be3 a6',
+  'e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Bd3 Nf6',
+  'e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6 f4',
+  'e4 c5 c3 d5 exd5 Qxd5 d4 Nf6 Nf3 e6',
+  'e4 c5 Nf3 d6 Bb5+ Nd7 d4 cxd4 Qxd4 a6',
+  'e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6',
+  'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 Nh6',
+  'e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6',
+  'e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Be7',
+  'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6',
+  'e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5',
+  'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Bc4 Ngf6',
+  'e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5',
+  'e4 Nf6 e5 Nd5 d4 d6 Nf3 g6 Bc4 Nb6',
+  'e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O',
+  'e4 g6 d4 Bg7 Nc3 d6 Nf3 Nf6 Be2 O-O',
+  'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6',
+  'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6',
+  'd4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6',
+  'd4 d5 c4 c6 Nc3 Nf6 Nf3 e6 Bg5 h6',
+  'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O',
+  'd4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5',
+  'd4 Nf6 c4 e6 Nf3 b6 g3 Bb7 Bg2 Be7 O-O O-O',
+  'd4 Nf6 c4 e6 Nc3 d5 Bg5 Be7 e3 O-O Nf3 h6',
+  'd4 Nf6 Bf4 d5 e3 e6 Nf3 c5 c3 Nc6',
+  'd4 Nf6 Nf3 e6 Bf4 b6 e3 Bb7 Bd3 Be7',
+  'd4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7',
+  'c4 e5 Nc3 Nf6 g3 Bb4 Bg2 O-O Nf3 Re8',
+  'c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 Nf3 Nf6',
+  'c4 Nf6 Nc3 e6 Nf3 d5 d4 Be7',
+  'd4 f5 g3 Nf6 Bg2 e6 Nf3 Be7 O-O O-O',
+  'd4 e6 c4 f5 g3 Nf6 Bg2 Be7',
+  'd4 Nf6 c4 c5 d5 b5 cxb5 a6',
+  'e4 e5 Nf3 Nc6 Bb5 Nd4 Nxd4 exd4 O-O Bc5',
+  'e4 e5 Nf3 d6 d4 Nf6 Nc3 Nbd7 Bc4 Be7'
+];
+var BOOK_SET = null;
+function bookSet() {
+  if (BOOK_SET) return BOOK_SET;
+  BOOK_SET = {};
+  for (var i = 0; i < BOOK_LINES.length; i++) {
+    var g = new Chess();
+    var toks = BOOK_LINES[i].split(/\s+/);
+    for (var k = 0; k < toks.length; k++) {
+      var mv = null;
+      try { mv = g.move(toks[k], { sloppy: true }); } catch (e) { mv = null; }
+      if (!mv) break;
+      BOOK_SET[g.fen().split(' ').slice(0, 4).join(' ')] = 1;
+    }
+  }
+  return BOOK_SET;
+}
+function isBookPos(fen) {
+  if (!fen) return false;
+  return !!bookSet()[fen.split(' ').slice(0, 4).join(' ')];
+}
+
 /* ---------- classification ---------- */
 
 function scoreAt(fen) {
@@ -4404,6 +4487,9 @@ function computeLabel(ply) {
   var m = S.moves[ply - 1];
   if (!m) return null;
   var fenBefore = S.positions[ply - 1], fenAfter = S.positions[ply];
+  if (isBookPos(fenAfter)) {
+    return { key: 'book', drop: 0, cpLoss: 0, best: null, isBest: false, san: m.san, ply: ply };
+  }
   var scB = scoreAt(fenBefore), scA = scoreAt(fenAfter);
   var cB = S.cache[fenBefore];
   if (!scB || !scA || !cB || !cB.best) return null;
@@ -4463,6 +4549,7 @@ function renderAccuracy() {
   for (var i = 0; i < S.labels.length; i++) {
     var L = S.labels[i];
     if (!L) continue;
+    if (L.key === 'book') continue;
     scored++;
     var acc = moveAccuracy(L.drop);
     if (i % 2 === 0) { wSum += acc; wN++; } else { bSum += acc; bN++; }
@@ -4471,7 +4558,34 @@ function renderAccuracy() {
   accEl.classList.remove('hidden');
   accWEl.textContent = wN ? Math.round(wSum / wN) + '%' : '—';
   accBEl.textContent = bN ? Math.round(bSum / bN) + '%' : '—';
-  accNoteEl.textContent = 'محسوبة على ' + scored + ' نقلة من ' + S.moves.length;
+  accNoteEl.textContent = 'محسوبة على ' + scored + ' نقلة من ' + S.moves.length + ' (نقلات الكتاب مش محسوبة)';
+  renderCounts();
+}
+
+function renderCounts() {
+  var el = $('counts');
+  if (!el) return;
+  var order = ['book', 'brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+  var w = {}, b = {}, any = 0;
+  for (var k = 0; k < order.length; k++) { w[order[k]] = 0; b[order[k]] = 0; }
+  for (var i = 0; i < S.labels.length; i++) {
+    var L = S.labels[i];
+    if (!L || !LABELS[L.key]) continue;
+    any++;
+    if (i % 2 === 0) w[L.key]++; else b[L.key]++;
+  }
+  if (!any || review.running) { el.classList.add('hidden'); return; }
+  function row(map, name) {
+    var h = '<div class="crow"><span class="side">' + name + '</span>';
+    for (var k = 0; k < order.length; k++) {
+      var key = order[k], d = LABELS[key], n = map[key];
+      if (!n) continue;
+      h += '<span class="cchip"><span class="cdot" style="background:' + d.color + '">' + (d.glyph || '') + '</span>' + n + '</span>';
+    }
+    return h + '</div>';
+  }
+  el.innerHTML = row(w, 'الأبيض') + row(b, 'الأسود');
+  el.classList.remove('hidden');
 }
 
 /* ---------- chrome ---------- */
