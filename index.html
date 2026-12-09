@@ -257,14 +257,14 @@ button.ccgame:active{background:#2b323c}
     <button id="reset" class="ctl" type="button">من الأول</button>
     <button id="flip" class="ctl" type="button">اقلب البورد</button>
     <button id="deep" class="ctl primary" type="button">تحليل أعمق</button>
-    <button id="fullBtn" class="ctl wide" type="button">نزّل المحرك الكامل (99 ميجا)</button>
-    <div class="fullnote">المحرك الكامل بيتنزّل مرة واحدة (حوالي 99 ميجا من بياناتك) ويفضل محفوظ على الموبايل، وبعدها التحليل الدقيق يبقى أقوى ويشتغل من غير نت.</div>
+    <button id="fullBtn" class="ctl wide" type="button">نزّل المحرك الكامل (94 ميجا)</button>
+    <div class="fullnote">المحرك الكامل بيتنزّل مرة واحدة (حوالي 94 ميجا من بياناتك) ويفضل محفوظ على الموبايل، وبعدها التحليل الدقيق يبقى أقوى ويشتغل من غير نت.</div>
     <button id="importBtn" class="ctl wide" type="button">استورد مباراة PGN</button>
     <button id="ccBtn" class="ctl wide" type="button">مبارياتي على chess.com</button>
   </div>
 
   <footer>
-    محرك ستوكفيش شغال جوه الصفحة. قطع الشطرنج: <span dir="ltr">Cburnett (CC BY-SA)</span><br>
+    محرك ستوكفيش شغال جوه الصفحة. Stockfish 19 (WASM, single-threaded) — GPLv3، من stockfish.js لـ Chess.com، والكود المصدري متاح على github.com/nmrugg/stockfish.js. قطع الشطرنج: <span dir="ltr">Cburnett (CC BY-SA)</span><br>
     التقييمات (بريليانت / جريت / أفضل نقلة / ممتازة / جيدة / عدم دقة / غلطة / غلطة كبيرة) على أساس فرق احتمال الفوز اللي بيحسبه ستوكفيش لكل موقف. تحليل سريع: بحث قصير لكل نقلة وتدقيق أطول للنقلات القريبة من الحدود. تحليل دقيق: بحث أطول لكل نقلة وتدقيق أعمق للنقلات المشكوك فيها (بياخد دقايق في المباراة). بريليانت مش بتتطلع غير لما تكون النقلة أحسن نقلة عند المحرك والتضحية حقيقية (الخصم ياخد المادة وتفضل متأخر مادتين على الأقل)، والغلطة الكبيرة محتاجة المحرك يبقى واثق. مش أرقام chess.com بالظبط. نقلات الكتاب (نقلة كتاب) هي نقلات نظرية معروفة من غير تقييم المحرك، ومش بتتحسب في الدقة.<br>
     دوس على القطعة وبعدين على المربع اللي عايز تروحه.
   </footer>
@@ -3954,7 +3954,7 @@ function enableFullEngine() {
     if (S.moves.length) startReview();
   }).catch(function (err) {
     btn.removeAttribute('data-busy');
-    setFullBtn('نزّل المحرك الكامل (99 ميجا) — التنزيل فشل، جرّب تاني');
+    setFullBtn('نزّل المحرك الكامل (94 ميجا) — التنزيل فشل، جرّب تاني');
     engineFull = false;
     bootEngine();
   });
