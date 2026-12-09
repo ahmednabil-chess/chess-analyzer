@@ -302,6 +302,8 @@ else wireTabs();
 /* the settings sheet is marked up after this script, so bind its controls once the DOM is there */
 function wireSheet() {
   wireModes();
+  var tb = $('trainBtn');
+  if (tb && !tb.__wired) { tb.__wired = 1; tb.addEventListener('click', trainerStart); }
   var rc = $('closeRev');
   if (rc && !rc.__wired) { rc.__wired = 1; rc.addEventListener('click', function () { var m = $('revModal'); if (m) m.classList.add('hidden'); }); }
   var mo = $('moments');
@@ -537,6 +539,7 @@ function playMove(from, to, promotion) {
   bestMain.textContent = '…';
   render(); updateStatus(); refreshChrome(); showCurrent();
   if (typeof retryUserMoved === 'function') retryUserMoved();
+  if (typeof trainerUserMoved === 'function') trainerUserMoved();
 }
 
 function onSquare(sq) {
@@ -1122,6 +1125,174 @@ function renderCounts() {
 
 
 
+
+/* ---------- trainer: his own mistakes, replayed as positions ---------- */
+var trainer = { on: false, queue: [], i: 0, item: null, done: null, score: { found: 0, playable: 0, missed: 0 } };
+
+function tdbAll() {
+  return gdb().then(function (db) {
+    return new Promise(function (res) {
+      var out = { games: [], trainer: {} };
+      var g = db.transaction(GSTORE, 'readonly').objectStore(GSTORE).getAll();
+      g.onsuccess = function () {
+        out.games = g.result || [];
+        var t = db.transaction(TSTORE, 'readonly').objectStore(TSTORE).getAll();
+        t.onsuccess = function () {
+          var rows = t.result || [];
+          for (var i = 0; i < rows.length; i++) out.trainer[rows[i].key] = rows[i];
+          res(out);
+        };
+        t.onerror = function () { res(out); };
+      };
+      g.onerror = function () { res(out); };
+    });
+  });
+}
+
+function trainerBuild(games, attempts) {
+  var now = Date.now(), items = [];
+  for (var gi = 0; gi < games.length; gi++) {
+    var g = games[gi];
+    if (!g || !g.labelKeys || !g.evals) continue;
+    for (var p = 1; p <= g.labelKeys.length; p++) {
+      var key = g.labelKeys[p - 1];
+      if (key !== 'blunder' && key !== 'mistake' && key !== 'inaccuracy') continue;
+      var ev = g.evals[p - 1];
+      if (!ev || !ev.b || !ev.s) continue;
+      var id = g.id + '#' + p;
+      var att = attempts[id];
+      if (att && att.due && att.due > now) continue;
+      items.push({
+        key: id, fen: null, ply: p, best: ev.b, played: (g.san && g.san[p - 1]) || '',
+        label: key, game: (g.meta && (g.meta.white + ' - ' + g.meta.black)) || '',
+        pgn: g.pgn, tries: att ? att.tries || 0 : 0
+      });
+    }
+  }
+  items.sort(function (x, y) { return (x.tries || 0) - (y.tries || 0); });
+  return items.slice(0, 10);
+}
+
+function fenOfPly(pgn, ply) {
+  try {
+    var g = new Chess();
+    g.loadPgn(pgn, { strict: false });
+    var mv = g.history({ verbose: true });
+    var t = new Chess();
+    for (var i = 0; i < ply - 1; i++) t.move({ from: mv[i].from, to: mv[i].to, promotion: mv[i].promotion });
+    return t.fen();
+  } catch (e) { return null; }
+}
+
+function trainerStart() {
+  var msg = $('revMsg');
+  if (msg) msg.textContent = 'بجهز التمرين من مراجعاتك…';
+  tdbAll().then(function (data) {
+    var items = trainerBuild(data.games, data.trainer);
+    if (!items.length) {
+      if (msg) msg.textContent = data.games.length ? 'مفيش مواضع مستحقة للتمرين دلوقتي. ارجع بعد شوية أو حلل مباراة جديدة.' : 'لسه مفيش مراجعات. حلل مباراة الأول.';
+      return;
+    }
+    trainer = { on: true, queue: items, i: 0, item: null, done: null, score: { found: 0, playable: 0, missed: 0 } };
+    var rv = $('revModal'); if (rv) rv.classList.add('hidden');
+    trainerShow();
+  }).catch(function () { if (msg) msg.textContent = 'مش قادر أفتح المراجعات.'; });
+}
+
+function trainerShow() {
+  var it = trainer.queue[trainer.i];
+  if (!it) { trainerFinish(); return; }
+  var fen = fenOfPly(it.pgn, it.ply);
+  if (!fen) { trainer.i++; trainerShow(); return; }
+  it.fen = fen;
+  trainer.item = it;
+  trainer.done = null;
+  S.moves = []; S.positions = [fen]; S.labels = []; S.ply = 0;
+  cur = new Chess(fen);
+  S.orientation = (it.ply % 2 === 1) ? 'w' : 'b';
+  goTo(0);
+  renderTrainerBox();
+}
+
+function renderTrainerBox(verdict) {
+  var el = $('trainBox');
+  if (!el) return;
+  if (!trainer.on) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  var it = trainer.item;
+  el.classList.remove('hidden');
+  var total = trainer.queue.length;
+  var h = '<div class="rbhead">تمرين على أخطائك · ' + (trainer.i + 1) + ' من ' + total + '</div>';
+  if (it) {
+    h += '<div class="rbline">' + (it.ply % 2 === 1 ? 'دور الأبيض' : 'دور الأسود') + ' — العب أفضل نقلة في الموضع ده.</div>';
+    h += '<div class="rbline">من مباراة: ' + ccEsc(it.game || '—') + '</div>';
+  }
+  if (verdict) h += '<div class="rbline strong">' + ccEsc(verdict) + '</div>';
+  h += '<div class="rbline">صح ' + trainer.score.found + ' · قريبة ' + trainer.score.playable + ' · فاتتك ' + trainer.score.missed + '</div>';
+  if (verdict) h += '<button type="button" class="ctl" id="trainNext">اللي بعده</button>';
+  h += '<button type="button" class="ctl" id="trainExit">اقفل التمرين</button>';
+  el.innerHTML = h;
+  var n = $('trainNext'); if (n) n.onclick = function () { trainer.i++; trainerShow(); };
+  var x = $('trainExit'); if (x) x.onclick = trainerStop;
+}
+
+function trainerUserMoved() {
+  if (!trainer.on || trainer.done) return;
+  var it = trainer.item;
+  if (!it || !S.moves.length) return;
+  var mv = S.moves[0];
+  var played = mv.from + mv.to + (mv.promotion || '');
+  var fenAfter = S.positions[1];
+  var c = S.cache[fenAfter];
+  var after = (c && c.score) ? (100 - winPct(c.score)) : null;
+  var bestSan = null;
+  try { bestSan = sanOf(it.fen, it.best); } catch (e) { bestSan = null; }
+  var bestScore = null;
+  var cBefore = S.cache[it.fen];
+  var before = (cBefore && cBefore.score) ? winPct(cBefore.score) : null;
+  var result;
+  if (played === it.best) result = 'found';
+  else if (after != null && before != null && after >= before - 6) result = 'playable';
+  else result = 'missed';
+  trainer.done = result;
+  trainer.score[result]++;
+  var verdict = result === 'found'
+    ? 'صح — دي أفضل نقلة في الموضع.'
+    : result === 'playable'
+      ? 'نقلة معقولة، بس المحرك كان بيفضل ' + (bestSan || '—') + '.'
+      : 'دي اللي فاتتك. الأفضل كان ' + (bestSan || '—') + (after != null && before != null ? ' (خسرت حوالي ' + Math.round(before - after) + ' نقطة)' : '') + '.';
+  // record the attempt: missed positions come back soon, found ones much later
+  try {
+    gdb().then(function (db) {
+      var rec = {
+        key: it.key, tries: (it.tries || 0) + 1, last: result,
+        due: Date.now() + (result === 'missed' ? 10 * 60 * 1000 : result === 'playable' ? 6 * 60 * 60 * 1000 : 48 * 60 * 60 * 1000)
+      };
+      db.transaction(TSTORE, 'readwrite').objectStore(TSTORE).put(rec);
+    }).catch(function () { });
+  } catch (e) { }
+  renderTrainerBox(verdict);
+}
+
+function trainerFinish() {
+  var el = $('trainBox');
+  if (!el) return;
+  el.classList.remove('hidden');
+  el.innerHTML = '<div class="rbhead">خلص التمرين</div>'
+    + '<div class="rbline">صح ' + trainer.score.found + ' · قريبة ' + trainer.score.playable + ' · فاتتك ' + trainer.score.missed + '</div>'
+    + '<div class="rbline">المواضع اللي فاتتك هترجعلك تاني بعد شوية.</div>'
+    + '<button type="button" class="ctl" id="trainExit">اقفل التمرين</button>';
+  var x = $('trainExit'); if (x) x.onclick = trainerStop;
+}
+
+function trainerStop() {
+  trainer.on = false; trainer.item = null; trainer.done = null;
+  var el = $('trainBox'); if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+  var p = panelEl(); if (p) p.classList.remove('masked');
+  S.moves = []; S.positions = [new Chess().fen()]; S.labels = []; S.ply = 0;
+  cur = new Chess();
+  goTo(0);
+}
+
 /* ---------- retry a critical moment: hide the answer, he plays, engine answers ---------- */
 var retry = { on: false, ply: 0, before: null, best: null, san: null, backup: null, played: null };
 
@@ -1179,6 +1350,7 @@ function retryUserMoved() {
   var fenAfter = S.positions[S.ply];
   var playedMove = S.moves[S.ply - 1];
   retry.played = playedMove ? playedMove.san : '';
+  var pp = panelEl(); if (pp) pp.classList.remove('masked');
   renderRetryBox();
   var tries = 0;
   var iv = setInterval(function () {
@@ -1275,14 +1447,17 @@ function renderMoments() {
 }
 
 /* ---------- saved reviews: every analysed game stays on the phone ---------- */
-var GDB = 'chess-games', GSTORE = 'games', gdbPromise = null;
+var GDB = 'chess-games', GSTORE = 'games', TSTORE = 'trainer', gdbPromise = null;
 
 function gdb() {
   if (gdbPromise) return gdbPromise;
   gdbPromise = new Promise(function (res, rej) {
     if (!window.indexedDB) { rej(new Error('no idb')); return; }
-    var r = indexedDB.open(GDB, 1);
-    r.onupgradeneeded = function () { try { r.result.createObjectStore(GSTORE, { keyPath: 'id' }); } catch (e) { } };
+    var r = indexedDB.open(GDB, 2);
+    r.onupgradeneeded = function () {
+      try { if (!r.result.objectStoreNames.contains(GSTORE)) r.result.createObjectStore(GSTORE, { keyPath: 'id' }); } catch (e) { }
+      try { if (!r.result.objectStoreNames.contains(TSTORE)) r.result.createObjectStore(TSTORE, { keyPath: 'key' }); } catch (e) { }
+    };
     r.onsuccess = function () { res(r.result); };
     r.onerror = function () { rej(r.error || new Error('idb')); };
   });
@@ -1320,6 +1495,7 @@ function reviewRecord() {
     meta: meta,
     evals: evals,
     counts: counts,
+    labelKeys: S.labels.map(function (L) { return L ? L.key : null; }),
     scored: scored,
     accW: wN ? Math.round(wSum / wN) : null,
     accB: bN ? Math.round(bSum / bN) : null,
