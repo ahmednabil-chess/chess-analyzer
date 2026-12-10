@@ -5612,7 +5612,7 @@ function egLoad() {
   cur = new Chess(pos.fen);
   S.orientation = 'w';
   goTo(0);
-  var pm = panelEl(); if (pm) pm.classList.add('masked');
+  var pm = panelEl(); if (pm) { pm.classList.add('masked'); pm.classList.add('hidden'); }
   var cc0 = $('coachCard'); if (cc0) cc0.classList.add('hidden');
   renderEgBox();
   requestAnalysis(pos.fen, 700, 1, function (res) {
@@ -5632,7 +5632,7 @@ function egStart() {
 function egStop() {
   endgame.on = false; endgame.pos = null; endgame.thinking = false;
   var el = $('egBox'); if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
-  var p = panelEl(); if (p) p.classList.remove('masked');
+  var p = panelEl(); if (p) { p.classList.remove('masked'); p.classList.remove('hidden'); }
   S.moves = []; S.positions = [new Chess().fen()]; S.labels = []; S.ply = 0;
   cur = new Chess();
   goTo(0);
@@ -6356,6 +6356,9 @@ function coachSentences(ply) {
 function renderCoach() {
   var card = $('coachCard'), el = $('coachText');
   if (!card || !el) return;
+  var inDrill = (typeof endgame !== 'undefined' && endgame && endgame.on)
+    || (typeof trainer !== 'undefined' && trainer && trainer.on);
+  if (inDrill) { el.textContent = ''; card.classList.add('hidden'); return; }
   var txt = '';
   try { txt = (S.ply > 0) ? coachSentences(S.ply).join(' ') : ''; } catch (e) { txt = ''; }
   var more = card.querySelector('.coachmore');
