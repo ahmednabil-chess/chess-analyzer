@@ -247,6 +247,78 @@ button.ccgame:active{background:#2b323c}
 .ccsub{font-size:10.5px;color:var(--dim)}
 
 </style>
+
+<style id="skin-quiet-lab">
+/* Quiet Chess Lab skin + one SVG shape per label */
+:root{
+  --bg:#101310; --card:#1B211C; --card2:#202720; --line:#303A31;
+  --ink:#F0F2EA; --dim:#A0AA9F; --accent:#8DBB83; --good:#8DBB83;
+  --warn:#D9AE68; --danger:#D97872; --info:#83AFC9;
+  --bw:min(calc(100vw - 32px), 420px);
+}
+html{background:#101310}
+body{background:#101310;color:var(--ink);font-size:14px;line-height:1.7;
+  font-family:"IBM Plex Sans Arabic","Noto Kufi Arabic","Noto Naskh Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
+.wrap{max-width:440px;padding:14px 16px 0}
+header.hd h1{font-size:22px;font-weight:700;line-height:1.4}
+header.hd p{font-size:12px;color:var(--dim)}
+.panel,.acc,.modalcard{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.18)}
+.panel{padding:14px}
+.dash,.openings,.opcard,.revrow{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.dashhead{font-size:15px;font-weight:600;color:var(--accent)}
+.dashrow{font-size:12px;border-bottom:1px solid #2A332B}
+.dv{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.dashnote{font-size:12px;color:#69766B;line-height:1.6}
+.coach{background:var(--card2);border:1px solid #405343;border-right:3px solid var(--accent);
+  border-radius:14px;padding:16px;min-height:132px;box-shadow:0 4px 16px rgba(0,0,0,.18)}
+.coachhead{margin-bottom:8px}
+.coachtag{font-size:12px;font-weight:600;color:var(--accent)}
+.coachbrand{font-size:12px;font-weight:600;color:#69766B}
+.coachtext{font-size:15px;font-weight:600;line-height:1.6;color:var(--ink)}
+.coachmore{font-size:12px;font-weight:600;color:var(--accent);background:#26332B;border:1px solid #3B4E3E;
+  border-radius:10px;padding:1px 10px;min-height:26px;display:inline-flex;align-items:center;line-height:1}
+.coachmore:empty{display:none}
+.coach.open .coachmore{color:var(--ink)}
+.board{border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.35),0 0 0 1px var(--line)}
+.nav{background:var(--card2);border:1px solid var(--line);border-radius:10px;color:var(--ink);height:44px}
+.nav:active{background:#26302A}
+.mvchip{font-size:12px;background:var(--card2);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:6px 9px}
+.mvchip.cur{background:#304B35;border-color:var(--accent);color:#F0F2EA}
+.evalrow .side{font-size:12px;color:var(--dim)}
+.bar{background:#46302E}
+.bar i{background:linear-gradient(90deg,#8DBB83,#6FA46A)}
+.chip{font-size:16px;font-weight:600;border-radius:8px;background:#26302A;color:var(--ink);padding:2px 9px}
+.chip.up{background:#233B2B;color:#A9D6A0}
+.chip.down{background:#3A2726;color:#E7A6A2}
+.depth{font-size:12px;color:var(--dim)}
+.badgedelta{font-size:12px;font-weight:600}
+button.ctl{background:var(--card2);border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:600;min-height:46px;color:var(--ink)}
+button.ctl.primary{background:#304B35;border-color:var(--accent);color:#F0F2EA}
+.modes{background:var(--card2);border:1px solid var(--line);border-radius:10px}
+.cchip{background:var(--card2);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:11px}
+.cdot{width:13px;height:13px;border-radius:4px}
+.momtitle{font-size:15px;font-weight:600;color:var(--warn)}
+.revmain{font-size:15px;font-weight:600}
+.revsub,.opcount,.rtdelta{font-size:12px;color:#69766B}
+.rtnow{font-size:16px;font-weight:600;color:var(--accent)}
+#tabbar{background:var(--card);border-top:1px solid var(--line);min-height:64px}
+#tabbar button{font-size:12px;color:#69766B;min-height:64px}
+#tabbar button .ti{font-size:20px}
+#tabbar button.on{color:var(--accent)}
+h2,h3{font-weight:600}
+/* label icons */
+.licon{width:12px;height:12px;flex:0 0 auto;display:block}
+.qmark{min-width:18px;height:18px;border-radius:5px;padding:0 3px}
+.qmark .licon{width:12px;height:12px}
+.cdot .licon{width:10px;height:10px}
+.hasicon{display:inline-flex;align-items:center;gap:5px}
+.hasicon .licon{width:13px;height:13px}
+.legend{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0}
+.lkey{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
+.lbadge{width:15px;height:15px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:#fff}
+.lbadge .licon{width:11px;height:11px}
+</style>
+
 </head>
 <body>
 
@@ -332,7 +404,7 @@ button.ccgame:active{background:#2b323c}
 
   <footer>
     محرك ستوكفيش شغال جوه الصفحة. Stockfish 19 (WASM, single-threaded) — GPLv3، من stockfish.js لـ Chess.com، والكود المصدري متاح على github.com/nmrugg/stockfish.js. قطع الشطرنج: <span dir="ltr">Cburnett (CC BY-SA)</span><br>قائمة مبارياتك من chess.com بتتقرى عن طريق بروكسي خارجي للقراءة فقط (<span dir="ltr">r.jina.ai</span>) لأن chess.com بيمنع الطلبات المباشرة من الصفحة.<br>
-    التقييمات (عبقرية / عظيمة / أفضل نقلة / ممتازة / جيدة / عدم دقة / غلطة / غلطة كبيرة) على أساس فرق احتمال الفوز اللي بيحسبه ستوكفيش لكل موقف. تحليل سريع: بحث قصير لكل نقلة وتدقيق أطول للنقلات القريبة من الحدود. تحليل دقيق: بحث أطول لكل نقلة وتدقيق أعمق للنقلات المشكوك فيها (بياخد دقايق في المباراة). «عبقرية» مش بتتطلع غير لما تكون النقلة أحسن نقلة عند المحرك والتضحية حقيقية (الخصم ياخد المادة وتفضل متأخر مادتين على الأقل)، والغلطة الكبيرة محتاجة المحرك يبقى واثق. مش أرقام chess.com بالظبط. نقلات الكتاب (نقلة كتاب) هي نقلات نظرية معروفة من غير تقييم المحرك، ومش بتتحسب في الدقة.<br>
+    التقييمات <span class="legend"><span class="lkey"><span class="lbadge" style="background:#26c2a3"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.6v8.4"/><circle cx="7" cy="15.6" r="1.5"/><path d="M13 3.6v8.4"/><circle cx="13" cy="15.6" r="1.5"/></svg></span>عبقرية</span><span class="lkey"><span class="lbadge" style="background:#749bbf"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.6v8.4"/><circle cx="10" cy="15.6" r="1.5"/></svg></span>عظيمة</span><span class="lkey"><span class="lbadge" style="background:#81b64c"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.77-3.8 3.7.9 5.23L10 14.4l-4.7 2.47.9-5.23-3.8-3.7 5.25-.77z" fill="currentColor" stroke="none"/></svg></span>أفضل نقلة</span><span class="lkey"><span class="lbadge" style="background:#a3c45a"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 10.6l3.3 3.3 6-7"/><path d="M8.6 13.9l1.5 1.5 7.5-8.6"/></svg></span>ممتازة</span><span class="lkey"><span class="lbadge" style="background:#95bb4a"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 10.4l4.2 4.2 8.6-9.6"/></svg></span>جيدة</span><span class="lkey"><span class="lbadge" style="background:#f7c631"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.2 7.2a3.6 3.6 0 116.1 2.4c-.9.9-2.4 1.2-2.4 3.1"/><circle cx="9.9" cy="15.7" r="1.35" fill="currentColor" stroke="none"/><path d="M15.9 6.2v5.2"/><circle cx="15.9" cy="14.4" r="1.2" fill="currentColor" stroke="none"/></svg></span>عدم دقة</span><span class="lkey"><span class="lbadge" style="background:#ffa459"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 7.4a3.5 3.5 0 116 2.3c-.9.9-2.4 1.2-2.4 3.1"/><circle cx="10.2" cy="15.7" r="1.4" fill="currentColor" stroke="none"/></svg></span>غلطة</span><span class="lkey"><span class="lbadge" style="background:#fa412d"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 6.6a2.9 2.9 0 114.9 1.9c-.7.7-1.9 1-1.9 2.5"/><circle cx="7.6" cy="14.6" r="1.2" fill="currentColor" stroke="none"/><path d="M12.4 6.6a2.9 2.9 0 114.9 1.9c-.7.7-1.9 1-1.9 2.5"/><circle cx="15.4" cy="14.6" r="1.2" fill="currentColor" stroke="none"/></svg></span>غلطة كبيرة</span><span class="lkey"><span class="lbadge" style="background:#a88865"><svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5.6C8.6 4.4 6.2 4.1 4.2 4.1v11.2c2 0 4.4.3 5.8 1.5 1.4-1.2 3.8-1.5 5.8-1.5V4.1c-2 0-4.4.3-5.8 1.5z"/><path d="M10 5.6v11.2"/></svg></span>نقلة كتاب</span></span> على أساس فرق احتمال الفوز اللي بيحسبه ستوكفيش لكل موقف. تحليل سريع: بحث قصير لكل نقلة وتدقيق أطول للنقلات القريبة من الحدود. تحليل دقيق: بحث أطول لكل نقلة وتدقيق أعمق للنقلات المشكوك فيها (بياخد دقايق في المباراة). «عبقرية» مش بتتطلع غير لما تكون النقلة أحسن نقلة عند المحرك والتضحية حقيقية (الخصم ياخد المادة وتفضل متأخر مادتين على الأقل)، والغلطة الكبيرة محتاجة المحرك يبقى واثق. مش أرقام chess.com بالظبط. نقلات الكتاب (نقلة كتاب) هي نقلات نظرية معروفة من غير تقييم المحرك، ومش بتتحسب في الدقة.<br>
     دوس على القطعة وبعدين على المربع اللي عايز تروحه.
   </footer>
 </div>
@@ -3832,7 +3904,7 @@ function render() {
   var qm = null;
   if (last && S.labels && S.labels[S.ply - 1] && typeof LABELS !== 'undefined') {
     var Lq = S.labels[S.ply - 1], dq = LABELS[Lq.key];
-    if (dq && dq.glyph) qm = { sq: last.to, glyph: dq.glyph, color: dq.color };
+    if (dq && dq.glyph) qm = { sq: last.to, key: labelKeyOf(dq), color: dq.color };
   }
   var targets = {};
   for (var i = 0; i < legalMoves.length; i++) targets[legalMoves[i].to] = legalMoves[i];
@@ -3848,7 +3920,7 @@ function render() {
     var piece = cur.get(sq), inner = '';
     if (piece) inner += '<svg class="pc" viewBox="0 0 45 45" aria-hidden="true"><use href="#' + piece.color + piece.type.toUpperCase() + '"></use></svg>';
     if (targets[sq]) inner += piece ? '<span class="capring"></span>' : '<span class="dot"></span>';
-    if (qm && qm.sq === sq) inner += '<span class="qmark" style="background:' + qm.color + '">' + qm.glyph + '</span>';
+    if (qm && qm.sq === sq) inner += '<span class="qmark" style="background:' + qm.color + '">' + labelIcon(qm.key) + '</span>';
     if (cell.row === 7) inner += '<span class="co f">' + cell.file + '</span>';
     if (cell.col === 0) inner += '<span class="co r">' + cell.rank + '</span>';
     html += '<div class="' + cls + '" data-sq="' + sq + '">' + inner + '</div>';
@@ -4687,6 +4759,7 @@ function rtBoot() {
 }
 
 goTo(0);
+try { renderLegend(); } catch (e) { }
 bootEngine();
 setTimeout(function () { if (typeof wireCoach === 'function') wireCoach(); }, 0);
 setTimeout(function () { if (typeof tryCachedFullEngine === 'function') tryCachedFullEngine(); }, 1200);
@@ -4705,6 +4778,41 @@ var LABELS = {
   blunder:    { ar: 'غلطة كبيرة', color: '#fa412d', mark: '',   glyph: '??' },
   book:       { ar: 'نقلة كتاب',  color: '#a88865', mark: '',   glyph: '\u{1F4D6}' }
 };
+
+/* one distinct shape per label, inline SVG so it looks the same on every phone */
+var LABEL_ICONS = {
+  brilliant: '<path d="M7 3.6v8.4"/><circle cx="7" cy="15.6" r="1.5"/><path d="M13 3.6v8.4"/><circle cx="13" cy="15.6" r="1.5"/>',
+  great: '<path d="M10 3.6v8.4"/><circle cx="10" cy="15.6" r="1.5"/>',
+  best: '<path d="M10 2.4l2.35 4.76 5.25.77-3.8 3.7.9 5.23L10 14.4l-4.7 2.47.9-5.23-3.8-3.7 5.25-.77z" fill="currentColor" stroke="none"/>',
+  excellent: '<path d="M2.4 10.6l3.3 3.3 6-7"/><path d="M8.6 13.9l1.5 1.5 7.5-8.6"/>',
+  good: '<path d="M3.6 10.4l4.2 4.2 8.6-9.6"/>',
+  inaccuracy: '<path d="M6.2 7.2a3.6 3.6 0 116.1 2.4c-.9.9-2.4 1.2-2.4 3.1"/><circle cx="9.9" cy="15.7" r="1.35" fill="currentColor" stroke="none"/><path d="M15.9 6.2v5.2"/><circle cx="15.9" cy="14.4" r="1.2" fill="currentColor" stroke="none"/>',
+  mistake: '<path d="M6.6 7.4a3.5 3.5 0 116 2.3c-.9.9-2.4 1.2-2.4 3.1"/><circle cx="10.2" cy="15.7" r="1.4" fill="currentColor" stroke="none"/>',
+  blunder: '<path d="M4.6 6.6a2.9 2.9 0 114.9 1.9c-.7.7-1.9 1-1.9 2.5"/><circle cx="7.6" cy="14.6" r="1.2" fill="currentColor" stroke="none"/><path d="M12.4 6.6a2.9 2.9 0 114.9 1.9c-.7.7-1.9 1-1.9 2.5"/><circle cx="15.4" cy="14.6" r="1.2" fill="currentColor" stroke="none"/>',
+  book: '<path d="M10 5.6C8.6 4.4 6.2 4.1 4.2 4.1v11.2c2 0 4.4.3 5.8 1.5 1.4-1.2 3.8-1.5 5.8-1.5V4.1c-2 0-4.4.3-5.8 1.5z"/><path d="M10 5.6v11.2"/>'
+};
+
+function labelIcon(key) {
+  var p = LABEL_ICONS[key];
+  if (!p) return '';
+  return '<svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+}
+
+function labelKeyOf(entry) {
+  for (var k in LABELS) { if (LABELS.hasOwnProperty(k) && LABELS[k] === entry) return k; }
+  return '';
+}
+
+function renderLegend() {
+  var el = $('legendLabels');
+  if (!el) return;
+  var order = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder', 'book'], h = '';
+  for (var i = 0; i < order.length; i++) {
+    var k = order[i], d = LABELS[k];
+    h += '<span class="lkey"><span class="lbadge" style="background:' + d.color + '">' + labelIcon(k) + '</span>' + d.ar + '</span>';
+  }
+  el.innerHTML = h;
+}
 
 var review = { running: false, i: 0 };
 
@@ -5144,7 +5252,7 @@ function renderCounts() {
     for (var k = 0; k < order.length; k++) {
       var key = order[k], d = LABELS[key], n = map[key];
       if (!n) continue;
-      h += '<span class="cchip"><span class="cdot" style="background:' + d.color + '">' + (d.glyph || '') + '</span>' + n + '</span>';
+      h += '<span class="cchip"><span class="cdot" style="background:' + d.color + '">' + labelIcon(key) + '</span>' + n + '</span>';
     }
     return h + '</div>';
   }
@@ -6014,7 +6122,8 @@ function renderBadge() {
   }
   var d = LABELS[L.key];
   badgeRow.classList.remove('hidden');
-  badgeEl.textContent = d.ar + (d.mark ? ' ' + d.mark : '');
+  badgeEl.innerHTML = labelIcon(L.key) + '<span>' + d.ar + '</span>';
+  badgeEl.classList.add('hasicon');
   badgeEl.style.background = d.color;
   var loss = (L.cpLoss / 100);
   badgeDelta.textContent = loss > 0.05 ? 'خسر ' + loss.toFixed(1) : 'من غير خسارة';

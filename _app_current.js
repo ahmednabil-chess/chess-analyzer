@@ -51,7 +51,7 @@ function render() {
   var qm = null;
   if (last && S.labels && S.labels[S.ply - 1] && typeof LABELS !== 'undefined') {
     var Lq = S.labels[S.ply - 1], dq = LABELS[Lq.key];
-    if (dq && dq.glyph) qm = { sq: last.to, glyph: dq.glyph, color: dq.color };
+    if (dq && dq.glyph) qm = { sq: last.to, key: labelKeyOf(dq), color: dq.color };
   }
   var targets = {};
   for (var i = 0; i < legalMoves.length; i++) targets[legalMoves[i].to] = legalMoves[i];
@@ -67,7 +67,7 @@ function render() {
     var piece = cur.get(sq), inner = '';
     if (piece) inner += '<svg class="pc" viewBox="0 0 45 45" aria-hidden="true"><use href="#' + piece.color + piece.type.toUpperCase() + '"></use></svg>';
     if (targets[sq]) inner += piece ? '<span class="capring"></span>' : '<span class="dot"></span>';
-    if (qm && qm.sq === sq) inner += '<span class="qmark" style="background:' + qm.color + '">' + qm.glyph + '</span>';
+    if (qm && qm.sq === sq) inner += '<span class="qmark" style="background:' + qm.color + '">' + labelIcon(qm.key) + '</span>';
     if (cell.row === 7) inner += '<span class="co f">' + cell.file + '</span>';
     if (cell.col === 0) inner += '<span class="co r">' + cell.rank + '</span>';
     html += '<div class="' + cls + '" data-sq="' + sq + '">' + inner + '</div>';
@@ -906,6 +906,7 @@ function rtBoot() {
 }
 
 goTo(0);
+try { renderLegend(); } catch (e) { }
 bootEngine();
 setTimeout(function () { if (typeof wireCoach === 'function') wireCoach(); }, 0);
 setTimeout(function () { if (typeof tryCachedFullEngine === 'function') tryCachedFullEngine(); }, 1200);
@@ -924,6 +925,41 @@ var LABELS = {
   blunder:    { ar: 'غلطة كبيرة', color: '#fa412d', mark: '',   glyph: '??' },
   book:       { ar: 'نقلة كتاب',  color: '#a88865', mark: '',   glyph: '\u{1F4D6}' }
 };
+
+/* one distinct shape per label, inline SVG so it looks the same on every phone */
+var LABEL_ICONS = {
+  brilliant: '<path d="M7 3.6v8.4"/><circle cx="7" cy="15.6" r="1.5"/><path d="M13 3.6v8.4"/><circle cx="13" cy="15.6" r="1.5"/>',
+  great: '<path d="M10 3.6v8.4"/><circle cx="10" cy="15.6" r="1.5"/>',
+  best: '<path d="M10 2.4l2.35 4.76 5.25.77-3.8 3.7.9 5.23L10 14.4l-4.7 2.47.9-5.23-3.8-3.7 5.25-.77z" fill="currentColor" stroke="none"/>',
+  excellent: '<path d="M2.4 10.6l3.3 3.3 6-7"/><path d="M8.6 13.9l1.5 1.5 7.5-8.6"/>',
+  good: '<path d="M3.6 10.4l4.2 4.2 8.6-9.6"/>',
+  inaccuracy: '<path d="M6.2 7.2a3.6 3.6 0 116.1 2.4c-.9.9-2.4 1.2-2.4 3.1"/><circle cx="9.9" cy="15.7" r="1.35" fill="currentColor" stroke="none"/><path d="M15.9 6.2v5.2"/><circle cx="15.9" cy="14.4" r="1.2" fill="currentColor" stroke="none"/>',
+  mistake: '<path d="M6.6 7.4a3.5 3.5 0 116 2.3c-.9.9-2.4 1.2-2.4 3.1"/><circle cx="10.2" cy="15.7" r="1.4" fill="currentColor" stroke="none"/>',
+  blunder: '<path d="M4.6 6.6a2.9 2.9 0 114.9 1.9c-.7.7-1.9 1-1.9 2.5"/><circle cx="7.6" cy="14.6" r="1.2" fill="currentColor" stroke="none"/><path d="M12.4 6.6a2.9 2.9 0 114.9 1.9c-.7.7-1.9 1-1.9 2.5"/><circle cx="15.4" cy="14.6" r="1.2" fill="currentColor" stroke="none"/>',
+  book: '<path d="M10 5.6C8.6 4.4 6.2 4.1 4.2 4.1v11.2c2 0 4.4.3 5.8 1.5 1.4-1.2 3.8-1.5 5.8-1.5V4.1c-2 0-4.4.3-5.8 1.5z"/><path d="M10 5.6v11.2"/>'
+};
+
+function labelIcon(key) {
+  var p = LABEL_ICONS[key];
+  if (!p) return '';
+  return '<svg class="licon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+}
+
+function labelKeyOf(entry) {
+  for (var k in LABELS) { if (LABELS.hasOwnProperty(k) && LABELS[k] === entry) return k; }
+  return '';
+}
+
+function renderLegend() {
+  var el = $('legendLabels');
+  if (!el) return;
+  var order = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder', 'book'], h = '';
+  for (var i = 0; i < order.length; i++) {
+    var k = order[i], d = LABELS[k];
+    h += '<span class="lkey"><span class="lbadge" style="background:' + d.color + '">' + labelIcon(k) + '</span>' + d.ar + '</span>';
+  }
+  el.innerHTML = h;
+}
 
 var review = { running: false, i: 0 };
 
@@ -1363,7 +1399,7 @@ function renderCounts() {
     for (var k = 0; k < order.length; k++) {
       var key = order[k], d = LABELS[key], n = map[key];
       if (!n) continue;
-      h += '<span class="cchip"><span class="cdot" style="background:' + d.color + '">' + (d.glyph || '') + '</span>' + n + '</span>';
+      h += '<span class="cchip"><span class="cdot" style="background:' + d.color + '">' + labelIcon(key) + '</span>' + n + '</span>';
     }
     return h + '</div>';
   }
@@ -2233,7 +2269,8 @@ function renderBadge() {
   }
   var d = LABELS[L.key];
   badgeRow.classList.remove('hidden');
-  badgeEl.textContent = d.ar + (d.mark ? ' ' + d.mark : '');
+  badgeEl.innerHTML = labelIcon(L.key) + '<span>' + d.ar + '</span>';
+  badgeEl.classList.add('hasicon');
   badgeEl.style.background = d.color;
   var loss = (L.cpLoss / 100);
   badgeDelta.textContent = loss > 0.05 ? 'خسر ' + loss.toFixed(1) : 'من غير خسارة';
