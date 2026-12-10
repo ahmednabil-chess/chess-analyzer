@@ -1064,6 +1064,7 @@ function setReviewMode(m) {
 }
 
 function startReview() {
+  if (review.running) return;            /* one analysis on one engine, never two */
   if (!engineOk) {
     review.wait = (review.wait || 0) + 1;
     if (!engineDead && review.wait < 25) { setTimeout(startReview, 200); return; }
@@ -1086,6 +1087,19 @@ function startReview() {
 
 function stopReview() { review.running = false; progEl.classList.add('hidden'); }
 
+/* while a review runs, keep what is finished so a closed tab does not throw it away */
+function savePartialReview() {
+  if (!S.moves.length || S.moves.length < 4 || !S.pgnText) return;
+  try {
+    var rec = reviewRecord();
+    rec.partial = true;
+    rec.progress = { i: Math.min(review.i, S.positions.length), total: S.positions.length, phase: review.phase || 1 };
+    gdb().then(function (db) {
+      db.transaction(GSTORE, 'readwrite').objectStore(GSTORE).put(rec);
+    }).catch(function () { });
+  } catch (e) { }
+}
+
 function updateProg() {
   if (!review.running) { progEl.textContent = ''; return; }
   var tag = reviewMode === 'accurate' ? 'تحليل دقيق · ' : '';
@@ -1106,7 +1120,7 @@ function stepReview() {
     return;
   }
   if (review.i >= S.positions.length) {
-    if (review.phase === 1) buildDeepQueue();
+    if (review.phase === 1) { savePartialReview(); buildDeepQueue(); }
     if (review.queue && review.queue.length) { review.phase = 2; updateProg(); setTimeout(stepReview, 0); return; }
     review.running = false;
     updateProg();
@@ -1117,11 +1131,16 @@ function stepReview() {
   }
   var fen = S.positions[review.i];
   var c = S.cache[fen];
-  if (c && c.ms >= rmode().first) { review.i++; updateProg(); setTimeout(stepReview, 0); return; }
+  if (c && c.ms >= rmode().first) {
+    review.i++; updateProg();
+    if (review.i % 6 === 0) savePartialReview();
+    setTimeout(stepReview, 0); return;
+  }
   updateProg();
   requestAnalysis(fen, rmode().first, 2, function () {
     review.i++;
     updateProg();
+    if (review.i % 6 === 0) savePartialReview();
     setTimeout(stepReview, 0);
   }, false);
 }
@@ -1366,6 +1385,7 @@ function onSearchDone() { recomputeLabels(); }
 /* ---------- accuracy ---------- */
 
 function moveAccuracy(drop) {
+  if (typeof drop !== 'number' || !isFinite(drop)) return 0;
   var a = 103.1668 * Math.exp(-0.04354 * drop) - 3.1669;
   return Math.max(0, Math.min(100, a));
 }
@@ -2277,8 +2297,8 @@ function reviewRecord() {
     counts: counts,
     labelKeys: S.labels.map(function (L) { return L ? L.key : null; }),
     scored: scored,
-    accW: wN ? Math.round(wSum / wN) : null,
-    accB: bN ? Math.round(bSum / bN) : null,
+    accW: (wN && isFinite(wSum)) ? Math.round(wSum / wN) : null,
+    accB: (bN && isFinite(bSum)) ? Math.round(bSum / bN) : null,
     plyCount: S.moves.length,
     engine: engineFull ? 'full' : 'lite',
     mode: reviewMode,
@@ -2353,16 +2373,22 @@ function drawRevList() {
     try {
       var f = gameFacts(r);
       if (f.phase) {
-        var pv = function (o) { return o && o.n ? Math.round(o.s / o.n) + '%' : '—'; };
+        var pv = function (o) { return (o && o.n && isFinite(o.s / o.n)) ? Math.round(o.s / o.n) + '%' : '—'; };
         phTxt = ' · افتتاح ' + pv(f.phase.open) + ' · وسط ' + pv(f.phase.mid) + ' · نهاية ' + pv(f.phase.end);
       }
     } catch (e) { }
     var blunders = ((r.counts && r.counts.w && r.counts.w.blunder) || 0) + ((r.counts && r.counts.b && r.counts.b.blunder) || 0);
-    h += '<button type="button" class="revrow" data-id="' + r.id + '">'
+    var prg = r.progress || null;
+    var doneN = prg ? Math.min(prg.i || 0, prg.total || 0) : 0;
+    var totN = prg ? (prg.total || 0) : 0;
+    var partTxt = r.partial
+      ? (' · متوقف عند نقلة ' + doneN + ' من ' + totN + ' · دوس تكمّل التحليل')
+      : '';
+    h += '<button type="button" class="revrow' + (r.partial ? ' partial' : '') + '" data-id="' + r.id + '">'
       + '<span class="revmain">' + ccEsc((m.white || '؟') + ' ضد ' + (m.black || '؟')) + '</span>'
       + '<span class="revsub">' + ccEsc(m.date || '') + (m.result ? ' · ' + ccEsc(m.result) : '')
       + ' · ' + r.plyCount + ' نقلة' + acc + (blunders ? ' · ' + blunders + ' غلطة كبيرة' : '')
-      + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + phTxt + '</span>'
+      + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + phTxt + partTxt + '</span>'
       + '</button>';
   }
   el.innerHTML = h || '<div class="dashnote">مفيش مراجعة مطابقة للفلتر ده.</div>';
