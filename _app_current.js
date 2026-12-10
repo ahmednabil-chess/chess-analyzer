@@ -1880,6 +1880,8 @@ function coachSentences(ply) {
   var good = (L.key === 'best' || L.key === 'great' || L.key === 'brilliant' || L.key === 'excellent' || L.key === 'good' || L.isBest);
   var bestSan = L.best ? sanOf(fenB, L.best) : null;
   var evalB = fmtPawns(scoreAt(fenB), fenB);
+  var scEvalB = scoreAt(fenB);
+  if (scEvalB && typeof scEvalB.cp === 'number' && Math.abs(scEvalB.cp) <= 30) evalB = 'متعادل تقريبًا';
 
   if (good) {
     if (L.isBest || L.key === 'best') {
