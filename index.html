@@ -144,6 +144,7 @@ footer{width:var(--bw);margin:14px auto 0;font-size:10.5px;color:#6b7482;text-al
 .coach.hidden{display:none}
 .coachhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .coachtag{font-size:11.5px;font-weight:700;color:#7fd1b9}
+.coachbrand{font-size:10.5px;font-weight:700;color:#6f7d86;letter-spacing:.3px}
 .coachmore{font-size:10.5px;color:#6b7482}
 .coachtext{font-size:12.5px;line-height:1.65;color:#dfe7ec;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .coach.open .coachtext{display:block;overflow:visible}
@@ -244,7 +245,7 @@ button.ccgame:active{background:#2b323c}
 
 <div class="wrap">
   <section id="coachCard" class="coach hidden" aria-live="polite" aria-expanded="false">
-    <div class="coachhead"><span class="coachtag">المدرب</span><span class="coachmore"></span></div>
+    <div class="coachhead"><span class="coachtag">المدرب</span><span class="coachbrand">MoveLab</span><span class="coachmore"></span></div>
     <div id="coachText" class="coachtext"></div>
   </section>
 
@@ -5689,9 +5690,13 @@ function renderCoach() {
   if (!txt) {
     el.textContent = '';
     card.classList.add('hidden');
+    var hd0 = document.querySelector('header.hd');
+    if (hd0) hd0.classList.remove('hidden');
     return;
   }
   el.textContent = txt;
+  var hd = document.querySelector('header.hd');
+  if (hd) hd.classList.toggle('hidden', true);
   card.classList.remove('open');
   card.setAttribute('aria-expanded', 'false');
   card.classList.remove('hidden');

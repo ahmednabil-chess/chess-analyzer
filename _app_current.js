@@ -1918,9 +1918,13 @@ function renderCoach() {
   if (!txt) {
     el.textContent = '';
     card.classList.add('hidden');
+    var hd0 = document.querySelector('header.hd');
+    if (hd0) hd0.classList.remove('hidden');
     return;
   }
   el.textContent = txt;
+  var hd = document.querySelector('header.hd');
+  if (hd) hd.classList.toggle('hidden', true);
   card.classList.remove('open');
   card.setAttribute('aria-expanded', 'false');
   card.classList.remove('hidden');
