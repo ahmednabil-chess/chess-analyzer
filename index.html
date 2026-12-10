@@ -326,6 +326,8 @@ h2,h3{font-weight:600}
   border-radius:999px;color:var(--dim);padding:6px 11px;min-height:34px;cursor:pointer;-webkit-appearance:none;appearance:none}
 .rf.on{background:#304B35;border-color:var(--accent);color:#F0F2EA}
 .revcount{font-size:12px;color:#69766B;margin-top:6px}
+  .bkrow{display:flex;gap:8px;margin:8px 0}
+  .bkrow .ctl{flex:1}
 </style>
 
 </head>
@@ -4183,6 +4185,7 @@ function wireSheet() {
   if (tb && !tb.__wired) { tb.__wired = 1; tb.addEventListener('click', trainerStart); }
   var eb = $('egBtn');
   if (eb && !eb.__wired) { eb.__wired = 1; eb.addEventListener('click', egStart); }
+  try { wireBackup(); } catch (e) { }
   var rc = $('closeRev');
   if (rc && !rc.__wired) { rc.__wired = 1; rc.addEventListener('click', function () { var m = $('revModal'); if (m) m.classList.add('hidden'); }); }
   var mo = $('moments');
@@ -5984,6 +5987,106 @@ function renderClock() {
   el.classList.remove('hidden');
 }
 
+
+/* ---------- backup / restore of saved reviews ---------- */
+function bkBytes(n) {
+  if (n < 1024) return n + ' بايت';
+  if (n < 1048576) return (Math.round(n / 102.4) / 10) + ' كيلو';
+  return (Math.round(n / 104857.6) / 10) + ' ميجا';
+}
+function bkReadAll() {
+  return gdb().then(function (db) {
+    return new Promise(function (res, rej) {
+      var out = { games: [], trainer: [] };
+      var t1 = db.transaction(GSTORE, 'readonly').objectStore(GSTORE).getAll();
+      t1.onsuccess = function () {
+        out.games = t1.result || [];
+        var t2 = db.transaction(TSTORE, 'readonly').objectStore(TSTORE).getAll();
+        t2.onsuccess = function () { out.trainer = t2.result || []; res(out); };
+        t2.onerror = function () { rej(t2.error); };
+      };
+      t1.onerror = function () { rej(t1.error); };
+    });
+  });
+}
+function bkInfo() {
+  var el = $('bkMsg');
+  if (!el) return;
+  bkReadAll().then(function (d) {
+    var n = d.games.length;
+    var json = bkBuild(d);
+    if (window.__bkNote) { el.textContent = window.__bkNote; window.__bkNote = ''; return; }
+    el.textContent = 'محفوظ عندك ' + n + ' مراجعة، حجمها ' + bkBytes(json.length) + ' لوحدها على الجهاز ده.';
+  }).catch(function () { el.textContent = 'مش قادر أقرا المخزن دلوقتي.'; });
+}
+function bkBuild(d) {
+  return JSON.stringify({ app: 'movelab', kind: 'reviews-backup', v: 1, at: new Date().toISOString(), games: d.games, trainer: d.trainer });
+}
+function bkExport() {
+  var el = $('bkMsg');
+  bkReadAll().then(function (d) {
+    if (!d.games.length) { if (el) el.textContent = 'مفيش مراجعات تتصدر لسه.'; return; }
+    var json = bkBuild(d);
+    var dt = new Date(), pad = function (x) { return (x < 10 ? '0' : '') + x; };
+    var name = 'movelab-' + dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()) + '.json';
+    var blob = new Blob([json], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+    if (el) el.textContent = 'صدرت ' + d.games.length + ' مراجعة في ملف ' + name + ' حجمه ' + bkBytes(json.length) + '.';
+  }).catch(function () { if (el) el.textContent = 'التصدير فشل. جرّب تاني.'; });
+}
+function bkRestore(file) {
+  var el = $('bkMsg');
+  if (!file) return;
+  var rd = new FileReader();
+  rd.onload = function () {
+    var data = null;
+    try { data = JSON.parse(String(rd.result)); } catch (e) { if (el) el.textContent = 'الملف ده مش نسخة صالحة.'; return; }
+    if (!data || data.kind !== 'reviews-backup' || !data.games || !data.games.length) {
+      if (el) el.textContent = 'الملف ده مش نسخة صالحة.'; return;
+    }
+    gdb().then(function (db) {
+      var tx = db.transaction([GSTORE, TSTORE], 'readwrite');
+      var og = tx.objectStore(GSTORE), ot = tx.objectStore(TSTORE), i, added = 0, seen = {};
+      var check = og.getAllKeys();
+      check.onsuccess = function () {
+        var have = {};
+        var keys = check.result || [];
+        for (i = 0; i < keys.length; i++) have[keys[i]] = 1;
+        for (i = 0; i < data.games.length; i++) {
+          var g = data.games[i];
+          if (!g || !g.id || !g.pgn) continue;
+          if (!have[g.id]) added++;
+          seen[g.id] = 1;
+          try { og.put(g); } catch (e) { }
+        }
+        var tr = data.trainer || [];
+        for (i = 0; i < tr.length; i++) { if (tr[i] && tr[i].key) { try { ot.put(tr[i]); } catch (e) { } } }
+        tx.oncomplete = function () {
+          window.__bkNote = 'تم الاسترجاع: ' + added + ' مراجعة جديدة، و' + (data.games.length - added) + ' كانت موجودة قبل كده.';
+          if (el) el.textContent = window.__bkNote;
+          try { renderReviews(); } catch (e) { }
+        };
+        tx.onerror = function () { if (el) el.textContent = 'الاسترجاع فشل. جرّب تاني.'; };
+      };
+    }).catch(function () { if (el) el.textContent = 'مش قادر أفتح المخزن.'; });
+  };
+  rd.readAsText(file);
+}
+function wireBackup() {
+  var ex = $('bkBtn');
+  if (ex && !ex.__wired) { ex.__wired = 1; ex.addEventListener('click', bkExport); }
+  var im = $('rsBtn'), fi = $('rsFile');
+  if (im && !im.__wired) { im.__wired = 1; im.addEventListener('click', function () { if (fi) fi.click(); }); }
+  if (fi && !fi.__wired) {
+    fi.__wired = 1;
+    fi.addEventListener('change', function () { bkRestore(fi.files && fi.files[0]); fi.value = ''; });
+  }
+}
+
 /* ---------- saved reviews: every analysed game stays on the phone ---------- */
 var GDB = 'chess-games', GSTORE = 'games', TSTORE = 'trainer', gdbPromise = null;
 
@@ -6167,6 +6270,7 @@ function renderReviews() {
       try { tdbAll().then(function (d) { renderDaily(d); }).catch(function () { }); } catch (e3) { }
       if (msg) msg.textContent = 'محفوظ عندك ' + rows.length + ' مراجعة. دوس على أي واحدة تفتحها بنفس التحليل من غير ما يتحسب تاني.';
       revRows = rows;
+      try { wireBackup(); bkInfo(); } catch (e) { }
       try { wireRevTools(); } catch (e) { }
       drawRevList();
     };
@@ -7092,6 +7196,12 @@ if ('serviceWorker' in navigator) {
     <div id="daily" class="dash hidden"></div>
     <button id="trainBtn" class="ctl wide" type="button">درّبني على أخطائي</button>
     <button id="egBtn" class="ctl wide" type="button">تمرين النهايات</button>
+    <div class="bkrow">
+      <button id="bkBtn" class="ctl" type="button">نسخة احتياطية</button>
+      <button id="rsBtn" class="ctl" type="button">استرجاع نسخة</button>
+      <input id="rsFile" type="file" accept=".json,application/json" class="hidden" />
+    </div>
+    <div id="bkMsg" class="ccmsg"></div>
     <div id="revList" class="revlist"></div>
     <div id="openings" class="openings hidden"></div>
     <div class="modalbtns">
