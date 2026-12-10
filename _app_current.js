@@ -1858,9 +1858,40 @@ function moveComment(ply) {
   return opener + fix + extra + '.';
 }
 
+/* every move he steps through gets a line, even before the engine has judged it:
+   a plain description of what the move did, with no verdict attached. */
+function moveNeutralComment(ply) {
+  var m = S.moves[ply - 1];
+  if (!m) return '';
+  var k = moveKinds(ply);
+  if (k.mate) return 'كش مات — المباراة خلصت هنا.';
+  var piece = PIECE_AR[m.piece] || 'قطعة';
+  var parts = [];
+  if (k.castle) parts.push('تحصين الملك');
+  else if (k.promo) parts.push('ترقية البيدق' + (m.promotion ? ' لـ' + (PIECE_AR[m.promotion] || 'قطعة') : ''));
+  else if (k.capture) parts.push('ال' + piece + ' خد ' + (m.captured ? 'ال' + (PIECE_AR[m.captured] || 'قطعة') : 'قطعة') + ' على ' + m.to);
+  else parts.push('ال' + piece + ' راح لـ ' + m.to);
+  if (k.check) parts.push('كش على الملك');
+  if (k.develop && !k.capture && !k.castle) parts.push('تطوير قطعة');
+  var line = parts.join('، ') + '.';
+  if (review.running) line += ' التقييم لسه بيتحسب.';
+  else if (engineDead) line += ' المحرك مش شغال هنا، فمفيش تقييم للنقلة.';
+  else line += ' لسه مفيش تقييم محفوظ للنقلة دي.';
+  return line;
+}
+
 function renderBadge() {
   var L = S.ply > 0 ? S.labels[S.ply - 1] : null;
-  if (!L) { badgeRow.classList.add('hidden'); if (mvCommentEl) mvCommentEl.classList.add('hidden'); return; }
+  if (!L) {
+    badgeRow.classList.add('hidden');
+    if (mvCommentEl) {
+      var plain = '';
+      try { plain = S.ply > 0 ? moveNeutralComment(S.ply) : ''; } catch (e) { plain = ''; }
+      mvCommentEl.textContent = plain;
+      if (plain) mvCommentEl.classList.remove('hidden'); else mvCommentEl.classList.add('hidden');
+    }
+    return;
+  }
   var d = LABELS[L.key];
   badgeRow.classList.remove('hidden');
   badgeEl.textContent = d.ar + (d.mark ? ' ' + d.mark : '');

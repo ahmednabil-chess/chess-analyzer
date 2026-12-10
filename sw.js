@@ -1,4 +1,4 @@
-const CACHE = 'chess-analyzer-v24';
+const CACHE = 'chess-analyzer-v26';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
