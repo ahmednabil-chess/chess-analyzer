@@ -3920,6 +3920,9 @@ function render() {
   }
   var targets = {};
   for (var i = 0; i < legalMoves.length; i++) targets[legalMoves[i].to] = legalMoves[i];
+  /* in a drill the board must not paint the engine's best move */
+  var inDrill = (typeof endgame !== 'undefined' && endgame && endgame.on)
+    || (typeof trainer !== 'undefined' && trainer && trainer.on);
 
   var html = '', list = squares();
   for (var k = 0; k < list.length; k++) {
@@ -3928,7 +3931,7 @@ function render() {
     var cls = 'sq ' + (isLight ? 'lt' : 'dk');
     if (last && (last.from === sq || last.to === sq)) cls += ' last';
     if (selected === sq) cls += ' sel';
-    if (best && (best.from === sq || best.to === sq)) cls += ' best';
+    if (!inDrill && best && (best.from === sq || best.to === sq)) cls += ' best';
     var piece = cur.get(sq), inner = '';
     if (piece) inner += '<svg class="pc" viewBox="0 0 45 45" aria-hidden="true"><use href="#' + piece.color + piece.type.toUpperCase() + '"></use></svg>';
     if (targets[sq]) inner += piece ? '<span class="capring"></span>' : '<span class="dot"></span>';
@@ -5406,7 +5409,6 @@ function trainerUserMoved() {
   if (!trainer.on || trainer.done) return;
   var it = trainer.item;
   if (!it || !S.moves.length) return;
-  var pm2 = panelEl(); if (pm2) pm2.classList.remove('masked');
   var mv = S.moves[0];
   var played = mv.from + mv.to + (mv.promotion || '');
   var fenAfter = S.positions[1];
