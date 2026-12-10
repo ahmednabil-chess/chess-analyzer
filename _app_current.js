@@ -1899,12 +1899,20 @@ function renderReviews() {
       for (var i = 0; i < rows.length; i++) {
         var r = rows[i], m = r.meta || {};
         var acc = (r.accW != null && r.accB != null) ? (' · دقة ' + r.accW + '%/' + r.accB + '%') : '';
+        var phTxt = '';
+        try {
+          var f = gameFacts(r);
+          if (f.phase) {
+            var pv = function (o) { return o && o.n ? Math.round(o.s / o.n) + '%' : '—'; };
+            phTxt = ' · افتتاح ' + pv(f.phase.open) + ' · وسط ' + pv(f.phase.mid) + ' · نهاية ' + pv(f.phase.end);
+          }
+        } catch (e) { }
         var blunders = ((r.counts && r.counts.w && r.counts.w.blunder) || 0) + ((r.counts && r.counts.b && r.counts.b.blunder) || 0);
         h += '<button type="button" class="revrow" data-id="' + r.id + '">'
           + '<span class="revmain">' + ccEsc((m.white || '؟') + ' ضد ' + (m.black || '؟')) + '</span>'
           + '<span class="revsub">' + ccEsc(m.date || '') + (m.result ? ' · ' + ccEsc(m.result) : '')
           + ' · ' + r.plyCount + ' نقلة' + acc + (blunders ? ' · ' + blunders + ' غلطة كبيرة' : '')
-          + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + '</span>'
+          + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + phTxt + '</span>'
           + '</button>';
       }
       el.innerHTML = h;
@@ -2384,6 +2392,37 @@ function bucketOf(moveNo) {
   return 4;
 }
 
+/* ---------- phase scoring: opening / middlegame / endgame ---------- */
+var PHASE_OPEN_PLIES = 24;      /* first 12 moves of each side */
+var PHASE_END_MATERIAL = 30;    /* total non-king material left on the board */
+
+function materialTotal(fen) {
+  try {
+    var b = new Chess(fen).board(), sum = 0, r, f, p;
+    for (r = 0; r < 8; r++) for (f = 0; f < 8; f++) {
+      p = b[r][f];
+      if (!p || p.type === 'k') continue;
+      sum += (VAL[p.type] || 0);
+    }
+    return sum;
+  } catch (e) { return 78; }
+}
+
+function phaseBounds(fens, n) {
+  var openEnd = Math.min(PHASE_OPEN_PLIES, n), endStart = null, p;
+  for (p = 1; p <= n; p++) {
+    if (fens && fens[p] && materialTotal(fens[p]) <= PHASE_END_MATERIAL) { endStart = p; break; }
+  }
+  if (endStart != null && endStart <= openEnd) openEnd = Math.max(1, endStart - 1);
+  return { openEnd: openEnd, endStart: endStart };
+}
+
+function phaseName(ply, b) {
+  if (ply <= b.openEnd) return 'open';
+  if (b.endStart == null || ply < b.endStart) return 'mid';
+  return 'end';
+}
+
 /* what one stored review says about the player, from his own side when we know it */
 function gameFacts(g) {
   var out = {
@@ -2393,14 +2432,27 @@ function gameFacts(g) {
   };
   out.opening = openingOf(g.san || []);
   out.res = resultOfGame(g);
+  out.phase = { open: { s: 0, n: 0, bl: 0 }, mid: { s: 0, n: 0, bl: 0 }, end: { s: 0, n: 0, bl: 0 } };
   var side = out.side;
   if (!side) return out;
+  var pb = null;
+  try { var pf = fensOfPgn(g.pgn); if (pf) pb = phaseBounds(pf, out.n); } catch (e) { pb = null; }
   var fens = null, p, key, moveNo, ev;
   for (p = 1; p <= out.n; p++) {
     var mine = ((p % 2 === 1) === (side === 'w'));
     if (!mine) continue;
     key = g.labelKeys[p - 1];
     moveNo = Math.ceil(p / 2);
+    if (pb && key && key !== 'book') {
+      var wbp = winAt(g.evals && g.evals[p - 1], p - 1, side);
+      var wap = winAt(g.evals && g.evals[p], p, side);
+      if (wbp != null && wap != null) {
+        var P = out.phase[phaseName(p, pb)];
+        P.s += moveAccuracy(Math.max(0, wbp - wap));
+        P.n++;
+        if (key === 'blunder' || key === 'mistake') P.bl++;
+      }
+    }
     var isBad = (key === 'blunder' || key === 'mistake' || key === 'inaccuracy');
     if (isBad) {
       out.bad++;
@@ -2442,7 +2494,8 @@ function reviewStats(games) {
   var st = {
     games: games.length, known: 0, unknown: 0, bad: 0, blunders: 0, hang: 0, thrown: 0,
     accSum: 0, accN: 0, buckets: [0, 0, 0, 0, 0], res: { win: 0, loss: 0, draw: 0 },
-    shallow: 0, shallowId: null, openingMap: {}, list: []
+    shallow: 0, shallowId: null, openingMap: {}, list: [],
+    phase: { open: { s: 0, n: 0, bl: 0 }, mid: { s: 0, n: 0, bl: 0 }, end: { s: 0, n: 0, bl: 0 } }
   };
   for (var i = 0; i < games.length; i++) {
     var g = games[i], f;
@@ -2459,6 +2512,15 @@ function reviewStats(games) {
       if (acc != null) { st.accSum += acc; st.accN++; }
     }
     for (var b = 0; b < 5; b++) st.buckets[b] += f.buckets[b];
+    if (f.phase) {
+      var pk;
+      for (pk in st.phase) {
+        if (!st.phase.hasOwnProperty(pk) || !f.phase[pk]) continue;
+        st.phase[pk].s += f.phase[pk].s;
+        st.phase[pk].n += f.phase[pk].n;
+        st.phase[pk].bl += f.phase[pk].bl;
+      }
+    }
     if (f.opening) {
       var key = f.opening.ar;
       if (!st.openingMap[key]) st.openingMap[key] = { name: f.opening.ar, en: f.opening.en, note: f.opening.note, games: 0, known: 0, opLoss: 0, opBad: 0, drill: 0, res: { win: 0, loss: 0, draw: 0 } };
@@ -2514,11 +2576,16 @@ function renderDash(st) {
   h += dashRow('نقلات سابت قطعة للخصم', String(st.hang));
   h += dashRow('متوسط دقتك', st.accN ? Math.round(st.accSum / st.accN) + '%' : '—');
   h += dashRow('نتيجتك', st.res.win + ' فوز · ' + st.res.draw + ' تعادل · ' + st.res.loss + ' خسارة');
+  if (st.phase) {
+    function phPct(o) { return o && o.n ? Math.round(o.s / o.n) + '%' : '—'; }
+    h += dashRow('دقتك في المراحل', 'افتتاح ' + phPct(st.phase.open) + ' · وسط ' + phPct(st.phase.mid) + ' · نهاية ' + phPct(st.phase.end));
+  }
   if (st.shallow) {
     h += '<div class="dashwarn">' + (st.shallow === 1 ? 'المراجعة دي اتحللت بتحليل سريع' : st.shallow + ' مراجعة اتحللوا بتحليل سريع')
       + '، والتحليل السريع بيدقّق أقل فبيقلّل عدد الغلطات الكبيرة اللي بتتحسب. الأرقام فوق بتدق لما تتحلل بدقة.</div>';
     if (st.shallowId) h += '<button type="button" class="ctl dashbtn" id="dashRedo" data-id="' + ccEsc(st.shallowId) + '">أعد تحليل آخر مراجعة سريعة بدقة</button>';
   }
+  h += '<div class="dashnote">المراحل: الافتتاح أول 12 نقلة، والنهاية بتبدأ لما مجموع المادة على البورد ينزل لـ 30 نقطة أو أقل (بيدق 1، حصان/فيل 3، رخ 5، وزير 9)، والباقي وسط. المرحلة اللي مفيهاش نقلات ليك بتطلع «—».</div>';
   h += '<div class="dashnote">«سابت قطعة» معناها: بعد غلطتك، أحسن رد عند المحرك كان أخذ قطعة. الدقة محسوبة بمعادلة بتاعتنا على فرق احتمال الفوز، مش أرقام chess.com.</div>';
   el.innerHTML = h;
   el.classList.remove('hidden');
