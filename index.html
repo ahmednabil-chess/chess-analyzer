@@ -4889,6 +4889,8 @@ var MODES = {
   accurate: { first: 1200, deep: 4000, cap: 24, name: 'دقيق' }
 };
 var reviewMode = 'fast';
+var APP_BUILD = 'v49';          /* keep in step with CACHE in sw.js */
+var RULES_VER = '1';            /* bump when label thresholds or the brilliant test change */
 function rmode() { return MODES[reviewMode] || MODES.fast; }
 var REVIEW_BAND = 4;
 
@@ -6169,8 +6171,37 @@ function reviewRecord() {
     plyCount: S.moves.length,
     engine: engineFull ? 'full' : 'lite',
     mode: reviewMode,
+    stamp: {
+      build: APP_BUILD,
+      engine: engineFull ? 'full' : 'lite',
+      mode: reviewMode,
+      first: rmode().first,
+      deep: rmode().deep,
+      cap: rmode().cap,
+      rules: RULES_VER,
+      depth: revMinDepth(evals)
+    },
     savedAt: Date.now()
   };
+}
+
+function revMinDepth(evals) {
+  var d = null, i;
+  for (i = 0; i < (evals || []).length; i++) {
+    var e = evals[i];
+    if (!e || !e.d) continue;
+    if (d == null || e.d < d) d = e.d;
+  }
+  return d;
+}
+
+function revStampText(r) {
+  var s = r && r.stamp;
+  if (!s) return ' · نسخة أقدم';
+  var eng = s.engine === 'full' ? 'محرك كامل' : 'محرك خفيف';
+  var mode = s.mode === 'accurate' ? 'دقيق' : 'سريع';
+  var dep = s.depth ? ('عمق ' + s.depth) : 'عمق —';
+  return ' · ' + eng + ' · ' + mode + ' · ' + dep + ' · قواعد ' + (s.rules || '—') + ' · بناء ' + (s.build || '—');
 }
 
 function saveReview() {
@@ -6255,7 +6286,7 @@ function drawRevList() {
       + '<span class="revmain">' + ccEsc((m.white || '؟') + ' ضد ' + (m.black || '؟')) + '</span>'
       + '<span class="revsub">' + ccEsc(m.date || '') + (m.result ? ' · ' + ccEsc(m.result) : '')
       + ' · ' + r.plyCount + ' نقلة' + acc + (blunders ? ' · ' + blunders + ' غلطة كبيرة' : '')
-      + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + phTxt + partTxt + '</span>'
+      + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + phTxt + partTxt + ccEsc(revStampText(r)) + '</span>'
       + '</button>';
   }
   el.innerHTML = h || '<div class="dashnote">مفيش مراجعة مطابقة للفلتر ده.</div>';
