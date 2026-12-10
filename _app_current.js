@@ -1519,7 +1519,7 @@ function renderTrainerBox(verdict) {
   var it = trainer.item;
   el.classList.remove('hidden');
   var total = trainer.queue.length;
-  var h = '<div class="rbhead">تمرين على أخطائك · ' + (trainer.i + 1) + ' من ' + total + '</div>';
+  var h = '<div class="rbhead">' + (trainer.daily ? 'تمرين النهاردة' : 'تمرين على أخطائك') + ' · ' + (trainer.i + 1) + ' من ' + total + '</div>';
   if (it) {
     h += '<div class="rbline">' + (it.ply % 2 === 1 ? 'دور الأبيض' : 'دور الأسود') + ' — العب أفضل نقلة في الموضع ده.</div>';
     h += '<div class="rbline">من مباراة: ' + ccEsc(it.game || '—') + '</div>';
@@ -1554,6 +1554,7 @@ function trainerUserMoved() {
   else result = 'missed';
   trainer.done = result;
   trainer.score[result]++;
+  if (trainer.daily) { try { dailyRecord(result); } catch (e) { } }
   var verdict = result === 'found'
     ? 'صح — دي أفضل نقلة في الموضع.'
     : result === 'playable'
@@ -1581,6 +1582,111 @@ function trainerFinish() {
     + '<div class="rbline">المواضع اللي فاتتك هترجعلك تاني بعد شوية.</div>'
     + '<button type="button" class="ctl" id="trainExit">اقفل التمرين</button>';
   var x = $('trainExit'); if (x) x.onclick = trainerStop;
+}
+
+/* ---------- puzzle of the day: one stored mistake, one attempt, a streak ---------- */
+var DAILY_KEY = 'dailyPuzzle', DAILY_STATS = 'puzzleStats';
+
+function dayKey(d) {
+  var x = d || new Date();
+  return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2);
+}
+
+function dayDiff(a, b) {
+  try {
+    var pa = a.split('-'), pb = b.split('-');
+    var da = new Date(+pa[0], +pa[1] - 1, +pa[2]), db = new Date(+pb[0], +pb[1] - 1, +pb[2]);
+    return Math.round((db - da) / 86400000);
+  } catch (e) { return 0; }
+}
+
+function dailyPick(items, dayStr) {
+  if (!items || !items.length) return null;
+  var n = 0;
+  for (var i = 0; i < dayStr.length; i++) n = (n * 31 + dayStr.charCodeAt(i)) % 999983;
+  return items[n % items.length];
+}
+
+function dailyPut(key, data) {
+  try {
+    gdb().then(function (db) {
+      db.transaction(TSTORE, 'readwrite').objectStore(TSTORE).put({ key: key, data: data });
+    }).catch(function () { });
+  } catch (e) { }
+}
+
+function dailyStats(rec) {
+  var s = (rec && rec[DAILY_STATS] && rec[DAILY_STATS].data) || {};
+  return { streak: s.streak || 0, best: s.best || 0, points: s.points || 0, lastDay: s.lastDay || '' };
+}
+
+function dailyStart() {
+  var msg = $('revMsg');
+  if (msg) msg.textContent = 'بجهز تمرين النهاردة من أخطائك…';
+  tdbAll().then(function (data) {
+    var items = trainerBuild(data.games, {}, null);
+    var day = dayKey();
+    var today = (data.trainer[DAILY_KEY] && data.trainer[DAILY_KEY].data) || null;
+    if (items.length < 3) {
+      if (msg) msg.textContent = data.games.length
+        ? ('فيه ' + items.length + ' مواضع جاهزة من أخطائك، والتمرين اليومي محتاج 3 على الأقل. حلل مباراة كمان.')
+        : 'التمرين اليومي بيتبني من أخطائك في المراجعات، ولسه مفيش مراجعات محفوظة.';
+      return;
+    }
+    var it = null, i;
+    if (today && today.day === day && today.key) {
+      for (i = 0; i < items.length; i++) if (items[i].key === today.key) { it = items[i]; break; }
+    }
+    if (!it) {
+      it = dailyPick(items, day);
+      dailyPut(DAILY_KEY, { day: day, key: it.key, result: null });
+    }
+    trainer = { on: true, queue: [it], i: 0, item: null, done: null, daily: true, score: { found: 0, playable: 0, missed: 0 } };
+    var rv = $('revModal'); if (rv) rv.classList.add('hidden');
+    if (msg) msg.textContent = '';
+    trainerShow();
+  }).catch(function () { if (msg) msg.textContent = 'مش قادر أفتح المراجعات.'; });
+}
+
+function dailyRecord(result) {
+  var day = dayKey();
+  tdbAll().then(function (data) {
+    var st = dailyStats(data.trainer);
+    var solved = (result === 'found');
+    if (solved) {
+      st.points += 10;
+      st.streak = (st.lastDay && dayDiff(st.lastDay, day) === 1) ? st.streak + 1 : 1;
+      if (st.streak > st.best) st.best = st.streak;
+      st.lastDay = day;
+    } else {
+      st.streak = 0;
+    }
+    dailyPut(DAILY_STATS, st);
+    dailyPut(DAILY_KEY, { day: day, key: (trainer.item && trainer.item.key) || '', result: result });
+  }).catch(function () { });
+}
+
+function renderDaily(data) {
+  var el = $('daily');
+  if (!el) return;
+  var st = dailyStats(data && data.trainer);
+  var today = (data && data.trainer && data.trainer[DAILY_KEY] && data.trainer[DAILY_KEY].data) || null;
+  var day = dayKey();
+  var doneToday = !!(today && today.day === day && today.result);
+  var h = '<div class="dashhead">تمرين النهاردة</div>';
+  h += '<div class="dashrow"><span>السلسلة</span><span class="dv">' + st.streak + ' يوم</span></div>';
+  h += '<div class="dashrow"><span>النقط</span><span class="dv">' + st.points + '</span></div>';
+  if (doneToday) {
+    h += '<div class="dashnote">' + (today.result === 'found'
+      ? 'حليت تمرين النهاردة صح. بكرة فيه واحد جديد.'
+      : 'تمرين النهاردة محاولة واحدة خلصت. بكرة فيه غيره.') + '</div>';
+  } else {
+    h += '<button type="button" class="ctl wide dashbtn" id="dailyBtn">حل تمرين النهاردة</button>';
+    h += '<div class="dashnote">موضع من أخطائك انت، محاولة واحدة في اليوم، و10 نقط لو جبته صح.</div>';
+  }
+  el.innerHTML = h;
+  el.classList.remove('hidden');
+  var b = $('dailyBtn'); if (b) b.onclick = dailyStart;
 }
 
 function trainerStop() {
@@ -2011,6 +2117,7 @@ function renderReviews() {
     var req = db.transaction(GSTORE, 'readonly').objectStore(GSTORE).getAll();
     req.onsuccess = function () {
       var rows = (req.result || []).slice().sort(function (x, y) { return (y.savedAt || 0) - (x.savedAt || 0); });
+      try { tdbAll().then(function (d) { renderDaily(d); }).catch(function () { }); } catch (e0) { }
       if (!rows.length) {
         try { renderDash(null); renderOpenings(null); } catch (e) { }
         if (msg) msg.textContent = 'لسه مفيش مراجعات محفوظة. حمّل مباراة وسيب التحليل يخلص، وهتتحفظ هنا لوحدها.';
@@ -2019,6 +2126,7 @@ function renderReviews() {
       var st = null;
       try { st = reviewStats(rows); } catch (e) { st = null; }
       try { renderDash(st); renderOpenings(st); } catch (e2) { }
+      try { tdbAll().then(function (d) { renderDaily(d); }).catch(function () { }); } catch (e3) { }
       if (msg) msg.textContent = 'محفوظ عندك ' + rows.length + ' مراجعة. دوس على أي واحدة تفتحها بنفس التحليل من غير ما يتحسب تاني.';
       revRows = rows;
       try { wireRevTools(); } catch (e) { }
