@@ -1750,6 +1750,7 @@ function egLoad() {
   S.orientation = 'w';
   goTo(0);
   var pm = panelEl(); if (pm) pm.classList.add('masked');
+  var cc0 = $('coachCard'); if (cc0) cc0.classList.add('hidden');
   renderEgBox();
   requestAnalysis(pos.fen, 700, 1, function (res) {
     if (!endgame.on || !endgame.pos || endgame.pos.id !== pos.id) return;
@@ -1772,6 +1773,7 @@ function egStop() {
   S.moves = []; S.positions = [new Chess().fen()]; S.labels = []; S.ply = 0;
   cur = new Chess();
   goTo(0);
+  try { if (typeof renderCoach === 'function') renderCoach(); } catch (e) { }
 }
 
 function egFinishAll() {
