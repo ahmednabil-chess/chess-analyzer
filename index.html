@@ -350,6 +350,7 @@ h2,h3{font-weight:600}
   </div>
 
   <div id="retryBox" class="retrybox hidden"></div>
+  <div id="egBox" class="trainbox hidden"></div>
   <div id="trainBox" class="retrybox hidden"></div>
   <div class="evalrow">
     <span class="side">أسود</span>
@@ -4180,6 +4181,8 @@ function wireSheet() {
   wireSidePick();
   var tb = $('trainBtn');
   if (tb && !tb.__wired) { tb.__wired = 1; tb.addEventListener('click', trainerStart); }
+  var eb = $('egBtn');
+  if (eb && !eb.__wired) { eb.__wired = 1; eb.addEventListener('click', egStart); }
   var rc = $('closeRev');
   if (rc && !rc.__wired) { rc.__wired = 1; rc.addEventListener('click', function () { var m = $('revModal'); if (m) m.classList.add('hidden'); }); }
   var mo = $('moments');
@@ -4439,6 +4442,7 @@ function playMove(from, to, promotion) {
   render(); updateStatus(); refreshChrome(); showCurrent();
   if (typeof retryUserMoved === 'function') retryUserMoved();
   if (typeof trainerUserMoved === 'function') trainerUserMoved();
+  if (typeof egAfterUserMove === 'function') egAfterUserMove();
 }
 
 function onSquare(sq) {
@@ -5558,6 +5562,176 @@ function trainerStop() {
   S.moves = []; S.positions = [new Chess().fen()]; S.labels = []; S.ply = 0;
   cur = new Chess();
   goTo(0);
+}
+
+/* ---------- endgame trainer: play the technique against the engine ---------- */
+var endgame = { on: false, queue: [], i: 0, pos: null, startEval: null, plies: 0, thinking: false,
+  score: { held: 0, lost: 0, mated: 0 }, verdict: '' };
+
+var EG_POSITIONS = [
+  { id: 'kp1', ar: 'ملك وبيدق ضد ملك', fen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', cap: 90 },
+  { id: 'kp2', ar: 'ملك وبيدق ضد ملك، والبيدق على الجناح', fen: '8/8/8/4k3/8/8/6P1/6K1 w - - 0 1', cap: 90 },
+  { id: 'rk1', ar: 'رخ ضد ملك', fen: '4k3/8/8/8/8/8/8/R3K3 w - - 0 1', cap: 70 },
+  { id: 'rk2', ar: 'رخ ضد ملك، والملك في نص البورد', fen: '8/8/8/3k4/8/8/8/R3K3 w - - 0 1', cap: 70 },
+  { id: 'rpr', ar: 'رخ وبيدق ضد رخ', fen: 'r3k3/8/8/8/8/8/4P3/R3K3 w - - 0 1', cap: 90 }
+];
+
+function egCall(o, names) {
+  for (var i = 0; i < names.length; i++) {
+    if (o && typeof o[names[i]] === 'function') { try { return !!o[names[i]](); } catch (e) { } }
+  }
+  return false;
+}
+function egMate(o) { return egCall(o, ['isCheckmate', 'in_checkmate']); }
+function egStale(o) { return egCall(o, ['isStalemate', 'in_stalemate']); }
+function egDrawn(o) {
+  return egCall(o, ['isInsufficientMaterial', 'insufficient_material', 'isThreefoldRepetition', 'in_threefold_repetition', 'isDraw', 'in_draw']);
+}
+function egOver(o) {
+  if (egCall(o, ['isGameOver', 'game_over'])) return true;
+  if (egMate(o) || egStale(o) || egDrawn(o)) return true;
+  try { return o.moves().length === 0; } catch (e) { return false; }
+}
+
+function egScoreSide(sc) {
+  if (!sc) return null;
+  if (sc.mate != null) return (sc.mate > 0) ? 100000 : -100000;
+  return sc.cp;
+}
+
+function egLoad() {
+  var el = $('egBox');
+  var pos = endgame.queue[endgame.i];
+  if (!pos) { egFinishAll(); return; }
+  endgame.pos = pos;
+  endgame.plies = 0;
+  endgame.startEval = null;
+  endgame.verdict = '';
+  endgame.thinking = false;
+  S.moves = []; S.positions = [pos.fen]; S.labels = []; S.ply = 0;
+  cur = new Chess(pos.fen);
+  S.orientation = 'w';
+  goTo(0);
+  var pm = panelEl(); if (pm) pm.classList.add('masked');
+  renderEgBox();
+  requestAnalysis(pos.fen, 700, 1, function (res) {
+    if (!endgame.on || !endgame.pos || endgame.pos.id !== pos.id) return;
+    endgame.startEval = egScoreSide(res && res.score);
+    renderEgBox();
+  }, false, true);
+}
+
+function egStart() {
+  endgame = { on: true, queue: EG_POSITIONS.slice(), i: 0, pos: null, startEval: null, plies: 0,
+    thinking: false, score: { held: 0, lost: 0, mated: 0 }, verdict: '' };
+  var rv = $('revModal'); if (rv) rv.classList.add('hidden');
+  egLoad();
+}
+
+function egStop() {
+  endgame.on = false; endgame.pos = null; endgame.thinking = false;
+  var el = $('egBox'); if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+  var p = panelEl(); if (p) p.classList.remove('masked');
+  S.moves = []; S.positions = [new Chess().fen()]; S.labels = []; S.ply = 0;
+  cur = new Chess();
+  goTo(0);
+}
+
+function egFinishAll() {
+  var el = $('egBox');
+  if (!el) return;
+  el.classList.remove('hidden');
+  el.innerHTML = '<div class="rbhead">خلص تمرين النهايات</div>'
+    + '<div class="rbline">حافظت على الأفضلية في ' + endgame.score.held + ' · ضيعتها في ' + endgame.score.lost
+    + (endgame.score.mated ? (' · كش مات ' + endgame.score.mated) : '') + '</div>'
+    + '<button type="button" class="ctl" id="egExit">اقفل التمرين</button>';
+  var x = $('egExit'); if (x) x.onclick = egStop;
+}
+
+function egFinish() {
+  var pos = endgame.pos;
+  if (!pos) return;
+  var fen = cur.fen();
+  var done = function (finalSc) {
+    var start = endgame.startEval, fin = finalSc;
+    var v;
+    if (egMate(cur)) {
+      if (cur.turn() === 'b') { endgame.score.mated++; v = 'كش مات — جبتها صح.'; }
+      else { endgame.score.lost++; v = 'المحرك عمل كش مات عليك.'; }
+    } else if (egStale(cur) || egDrawn(cur)) {
+      v = 'الموقف خلص تعادل.';
+      if (start != null && start >= 250) { endgame.score.lost++; v += ' وده مش كفاية، كان عندك أفضلية.'; }
+      else { endgame.score.held++; }
+    } else if (start != null && fin != null) {
+      if (fin >= start - 100) { endgame.score.held++; v = 'حافظت على الأفضلية (التقييم ' + egTxt(fin) + ').'; }
+      else { endgame.score.lost++; v = 'ضيعت الأفضلية (التقييم ' + egTxt(fin) + ').'; }
+    } else {
+      v = 'خلصت الحركات المتاحة في الموضع.';
+    }
+    endgame.verdict = v;
+    renderEgBox();
+  };
+  requestAnalysis(fen, 600, 1, function (res) {
+    var sc = egScoreSide(res && res.score);
+    if (sc != null && cur.turn() === 'b') sc = -sc;
+    done(sc);
+  }, false, true);
+}
+
+function egTxt(cp) {
+  if (cp == null) return '؟';
+  if (cp >= 90000) return 'كش مات لصالحك';
+  if (cp <= -90000) return 'كش مات عليك';
+  if (cp >= 1500) return 'كسب لصالحك';
+  if (cp <= -1500) return 'خسارة';
+  return (cp > 0 ? '+' : '') + (cp / 100).toFixed(1);
+}
+
+function egAfterUserMove() {
+  if (!endgame.on || !endgame.pos || endgame.thinking) return;
+  if (endgame.verdict) return;
+  if (cur.turn() !== 'b') return;
+  endgame.plies++;
+  if (egOver(cur)) { egFinish(); return; }
+  if (endgame.plies > (endgame.pos.cap == null ? 90 : endgame.pos.cap)) { egFinish(); return; }
+  endgame.thinking = true;
+  renderEgBox();
+  var fen = cur.fen();
+  requestAnalysis(fen, 450, 1, function (res) {
+    if (!endgame.on || !endgame.pos) return;
+    var uci = res && res.best;
+    var m = uci ? moveFromUci(fen, uci) : null;
+    endgame.thinking = false;
+    if (!m) { egFinish(); return; }
+    setTimeout(function () {
+      if (!endgame.on || endgame.verdict) return;
+      playMove(m.from, m.to, m.promotion);
+      if (egOver(cur)) { egFinish(); return; }
+      if (endgame.plies > (endgame.pos.cap == null ? 90 : endgame.pos.cap)) { egFinish(); return; }
+      renderEgBox();
+    }, 220);
+  }, false, true);
+}
+
+function renderEgBox() {
+  var el = $('egBox');
+  if (!el) return;
+  if (!endgame.on) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  var pos = endgame.pos;
+  el.classList.remove('hidden');
+  var h = '<div class="rbhead">تمرين النهايات · ' + (endgame.i + 1) + ' من ' + endgame.queue.length + '</div>';
+  if (pos) {
+    h += '<div class="rbline strong">' + ccEsc(pos.ar) + '</div>';
+    h += '<div class="rbline">انت الأبيض. العب أحسن تقنية، والمحرك بيدافع.</div>';
+    h += '<div class="rbline">التقييم الأول: ' + egTxt(endgame.startEval) + (endgame.thinking ? ' · المحرك بيفكر…' : '') + '</div>';
+  }
+  if (endgame.verdict) h += '<div class="rbline strong">' + ccEsc(endgame.verdict) + '</div>';
+  h += '<div class="rbline">حافظت ' + endgame.score.held + ' · ضيعت ' + endgame.score.lost + ' · كش مات ' + endgame.score.mated + '</div>';
+  if (endgame.verdict) h += '<button type="button" class="ctl" id="egNext">اللي بعده</button>';
+  h += '<button type="button" class="ctl" id="egExit">اقفل التمرين</button>';
+  el.innerHTML = h;
+  var n = $('egNext'); if (n) n.onclick = function () { endgame.i++; endgame.verdict = ''; egLoad(); };
+  var x = $('egExit'); if (x) x.onclick = egStop;
 }
 
 /* ---------- retry a critical moment: hide the answer, he plays, engine answers ---------- */
@@ -6912,6 +7086,7 @@ if ('serviceWorker' in navigator) {
     <div id="rating" class="dash hidden"></div>
     <div id="daily" class="dash hidden"></div>
     <button id="trainBtn" class="ctl wide" type="button">درّبني على أخطائي</button>
+    <button id="egBtn" class="ctl wide" type="button">تمرين النهايات</button>
     <div id="revList" class="revlist"></div>
     <div id="openings" class="openings hidden"></div>
     <div class="modalbtns">
