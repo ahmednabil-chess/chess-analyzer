@@ -1,4 +1,4 @@
-# تحليل الشطرنج — Chess Analyzer
+# MoveLab — Chess Analyzer
 
 تطبيق تحليل مباريات الشطرنج يشتغل في المتصفح:
 
