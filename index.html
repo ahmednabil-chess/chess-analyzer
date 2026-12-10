@@ -5765,6 +5765,95 @@ function saveReview() {
   } catch (e) { }
 }
 
+/* archive filter state: text query + one quick filter */
+var revRows = [], revFilter = { q: '', f: 'all' };
+
+function revSideOf(r) {
+  var s = (r && r.mySide) || '';
+  if (s === 'w' || s === 'white') return 'w';
+  if (s === 'b' || s === 'black') return 'b';
+  return '';
+}
+
+function revOutcome(r) {
+  var res = ((r.meta && r.meta.result) || '').trim(), side = revSideOf(r);
+  if (res === '1/2-1/2' || res === '1/2') return 'draw';
+  if (!side) return '';
+  if (res === '1-0') return side === 'w' ? 'win' : 'loss';
+  if (res === '0-1') return side === 'b' ? 'win' : 'loss';
+  return '';
+}
+
+function revHay(r) {
+  var m = r.meta || {}, bits = [m.white || '', m.black || '', m.date || '', m.result || '', m.timeClass || ''];
+  try {
+    var op = openingOf(r.san || []);
+    if (typeof op === 'string') bits.push(op);
+    else if (op && op.name) bits.push(op.name);
+  } catch (e) { }
+  bits.push((r.san || []).slice(0, 8).join(' '));
+  return bits.join(' ').toLowerCase();
+}
+
+function revMatches(r) {
+  var f = revFilter.f;
+  if (f === 'white' && revSideOf(r) !== 'w') return false;
+  if (f === 'black' && revSideOf(r) !== 'b') return false;
+  if (f === 'win' && revOutcome(r) !== 'win') return false;
+  if (f === 'draw' && revOutcome(r) !== 'draw') return false;
+  if (f === 'loss' && revOutcome(r) !== 'loss') return false;
+  var q = (revFilter.q || '').trim().toLowerCase();
+  if (!q) return true;
+  return revHay(r).indexOf(q) >= 0;
+}
+
+function drawRevList() {
+  var el = $('revList'), cnt = $('revCount'), tools = $('revTools');
+  if (!el) return;
+  var rows = revRows, shown = [], i;
+  for (i = 0; i < rows.length; i++) { if (revMatches(rows[i])) shown.push(rows[i]); }
+  if (tools) tools.classList.toggle('hidden', rows.length < 1);
+  if (cnt) cnt.textContent = rows.length ? ('بتشوف ' + shown.length + ' من ' + rows.length) : '';
+  var h = '';
+  for (i = 0; i < shown.length; i++) {
+    var r = shown[i], m = r.meta || {};
+    var acc = (r.accW != null && r.accB != null) ? (' · دقة ' + r.accW + '%/' + r.accB + '%') : '';
+    var phTxt = '';
+    try {
+      var f = gameFacts(r);
+      if (f.phase) {
+        var pv = function (o) { return o && o.n ? Math.round(o.s / o.n) + '%' : '—'; };
+        phTxt = ' · افتتاح ' + pv(f.phase.open) + ' · وسط ' + pv(f.phase.mid) + ' · نهاية ' + pv(f.phase.end);
+      }
+    } catch (e) { }
+    var blunders = ((r.counts && r.counts.w && r.counts.w.blunder) || 0) + ((r.counts && r.counts.b && r.counts.b.blunder) || 0);
+    h += '<button type="button" class="revrow" data-id="' + r.id + '">'
+      + '<span class="revmain">' + ccEsc((m.white || '؟') + ' ضد ' + (m.black || '؟')) + '</span>'
+      + '<span class="revsub">' + ccEsc(m.date || '') + (m.result ? ' · ' + ccEsc(m.result) : '')
+      + ' · ' + r.plyCount + ' نقلة' + acc + (blunders ? ' · ' + blunders + ' غلطة كبيرة' : '')
+      + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + phTxt + '</span>'
+      + '</button>';
+  }
+  el.innerHTML = h || '<div class="dashnote">مفيش مراجعة مطابقة للفلتر ده.</div>';
+}
+
+function wireRevTools() {
+  var box = $('revTools');
+  if (!box || box.__wired) return;
+  box.__wired = 1;
+  var inp = $('revSearch');
+  if (inp) inp.addEventListener('input', function () { revFilter.q = inp.value || ''; drawRevList(); });
+  box.addEventListener('click', function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest('.rf') : null;
+    if (!b) return;
+    var fs = box.querySelectorAll('.rf'), i;
+    for (i = 0; i < fs.length; i++) fs[i].classList.remove('on');
+    b.classList.add('on');
+    revFilter.f = b.getAttribute('data-f') || 'all';
+    drawRevList();
+  });
+}
+
 function renderReviews() {
   var el = $('revList'), msg = $('revMsg');
   if (!el) return;
@@ -5784,27 +5873,9 @@ function renderReviews() {
       try { st = reviewStats(rows); } catch (e) { st = null; }
       try { renderDash(st); renderOpenings(st); } catch (e2) { }
       if (msg) msg.textContent = 'محفوظ عندك ' + rows.length + ' مراجعة. دوس على أي واحدة تفتحها بنفس التحليل من غير ما يتحسب تاني.';
-      var h = '';
-      for (var i = 0; i < rows.length; i++) {
-        var r = rows[i], m = r.meta || {};
-        var acc = (r.accW != null && r.accB != null) ? (' · دقة ' + r.accW + '%/' + r.accB + '%') : '';
-        var phTxt = '';
-        try {
-          var f = gameFacts(r);
-          if (f.phase) {
-            var pv = function (o) { return o && o.n ? Math.round(o.s / o.n) + '%' : '—'; };
-            phTxt = ' · افتتاح ' + pv(f.phase.open) + ' · وسط ' + pv(f.phase.mid) + ' · نهاية ' + pv(f.phase.end);
-          }
-        } catch (e) { }
-        var blunders = ((r.counts && r.counts.w && r.counts.w.blunder) || 0) + ((r.counts && r.counts.b && r.counts.b.blunder) || 0);
-        h += '<button type="button" class="revrow" data-id="' + r.id + '">'
-          + '<span class="revmain">' + ccEsc((m.white || '؟') + ' ضد ' + (m.black || '؟')) + '</span>'
-          + '<span class="revsub">' + ccEsc(m.date || '') + (m.result ? ' · ' + ccEsc(m.result) : '')
-          + ' · ' + r.plyCount + ' نقلة' + acc + (blunders ? ' · ' + blunders + ' غلطة كبيرة' : '')
-          + ' · ' + (r.mode === 'accurate' ? 'تحليل دقيق' : 'تحليل سريع') + phTxt + '</span>'
-          + '</button>';
-      }
-      el.innerHTML = h;
+      revRows = rows;
+      try { wireRevTools(); } catch (e) { }
+      drawRevList();
     };
   }).catch(function () { if (msg) msg.textContent = 'مش قادر أفتح مخزن المراجعات في المتصفح ده.'; });
 }
@@ -6707,6 +6778,19 @@ if ('serviceWorker' in navigator) {
     <h2>مراجعاتي</h2>
     <p class="hint">كل مباراة تحللها بتتحفظ على الموبايل وتفضل موجودة حتى بعد ما تقفل الصفحة.</p>
     <div id="revMsg" class="ccmsg"></div>
+    <div id="revTools" class="revtools hidden">
+      <input id="revSearch" class="revsearch" type="search" placeholder="دوّر باسم الخصم أو الفتحة أو التاريخ" autocomplete="off">
+      <div id="revFilters" class="revfilters">
+        <button type="button" class="rf on" data-f="all">الكل</button>
+        <button type="button" class="rf" data-f="win">فوز</button>
+        <button type="button" class="rf" data-f="draw">تعادل</button>
+        <button type="button" class="rf" data-f="loss">خسارة</button>
+        <button type="button" class="rf" data-f="white">لعبت أبيض</button>
+        <button type="button" class="rf" data-f="black">لعبت أسود</button>
+      </div>
+      <div id="revCount" class="revcount"></div>
+    </div>
+
     <div id="dash" class="dash hidden"></div>
     <div id="rating" class="dash hidden"></div>
     <button id="trainBtn" class="ctl wide" type="button">درّبني على أخطائي</button>
